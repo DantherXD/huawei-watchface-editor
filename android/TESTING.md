@@ -25,7 +25,7 @@ editor's output:
 - SHA-256 matches a known vector
 - RGBA/RGB565 conversion round-trips; `flatten`, `fewColours` and `despeckle` match JavaScript
   byte for byte and the packed size matches
-- PNG output decodes with `javax.imageio`
+- PNG output has the right signature, chunk CRCs, sizes, scanline filter bytes and pixel rows (checked with inflate)
 - zip round-trips and reads a zip written by JavaScript
 - damaged input is rejected with a message
 
