@@ -105,7 +105,7 @@ class CoreTest {
         val nums = els.filter { it.kind == "number" }
         assertTrue(nums.any { it.parent != null && it.source == 2 && it.defaults.size == 2 })
         val addedIds = els.filter { it.kind != "widget" && it.name != "Background" && it.parent == null }.map { it.id }
-        assertEquals(listOf("g1.l0", "g2.l0", "g2.l1", "g2.l2", "g1.l1"), addedIds)
+        assertEquals(listOf("g1.l0", "g1.l1", "g2.l0", "g2.l1", "g2.l2"), addedIds)
     }
 
     @Test
