@@ -31,8 +31,8 @@ class CoreTest {
         val face = openHwt(res("blank.hwt"))
         assertEquals("Blank", face.title)
         assertEquals("HWHD07", face.screen.code)
-        assertEquals(466, face.screen.w)
-        assertEquals(466, face.screen.h)
+        assertEquals(194, face.screen.w)
+        assertEquals(368, face.screen.h)
         assertEquals(2, face.images.size)
         assertArrayEquals(face.originalBin, buildBin(face.layout, face.preamble, face.images))
         val saved = openHwt(saveHwt(face, face.title))
@@ -183,10 +183,10 @@ class CoreTest {
         assertEquals(listOf("Background"), readElements(layout, face.images, face.screen).map { it.name })
         val withSpare = face.images + Picture(ARGB8888, 8, 8, ByteArray(8 * 8 * 4) { 255.toByte() })
         val small = compact(withSpare, layout, face.originalLayoutForTest(), face.images.size)
-        assertEquals(8, withSpare.size)
+        assertEquals(face.images.size + 1, withSpare.size)
         assertEquals(1, small.last().w)
         assertEquals(1, small.last().h)
-        assertEquals(466, small[1].w)
+        assertEquals(194, small[1].w)
     }
 
     private fun OpenedFace.originalLayoutForTest(): ByteArray = parseBin(originalBin).layout

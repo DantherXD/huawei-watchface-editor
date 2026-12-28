@@ -599,17 +599,23 @@ fun png(w: Int, h: Int, rgba: ByteArray): ByteArray {
         rows[y * (w * 4 + 1)] = 0
         System.arraycopy(rgba, y * w * 4, rows, y * (w * 4 + 1) + 1, w * 4)
     }
+    fun putU32be(o: ByteArrayOutputStream, v: Long) {
+        o.write(((v ushr 24) and 255).toInt())
+        o.write(((v ushr 16) and 255).toInt())
+        o.write(((v ushr 8) and 255).toInt())
+        o.write((v and 255).toInt())
+    }
     fun chunk(type: String, data: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
-        putU32(out, data.size.toLong())
+        putU32be(out, data.size.toLong())
         val typeBytes = type.toByteArray(Charsets.US_ASCII)
         out.write(typeBytes); out.write(data)
         val crc = CRC32().apply { update(typeBytes); update(data) }.value
-        putU32(out, crc)
+        putU32be(out, crc)
         return out.toByteArray()
     }
     val head = ByteArrayOutputStream()
-    putU32(head, w.toLong()); putU32(head, h.toLong())
+    putU32be(head, w.toLong()); putU32be(head, h.toLong())
     head.write(byteArrayOf(8, 6, 0, 0, 0))
     return concatBytes(
         byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
