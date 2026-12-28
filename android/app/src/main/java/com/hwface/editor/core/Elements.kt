@@ -70,6 +70,8 @@ class Element(
     val tapApp: Int? = null,
 ) {
     val placed: Boolean get() = xPath != null
+    /** True when the layer actually stores an ambient field (a 0 that was left out stays left out). */
+    var hasAmbient: Boolean = false
 }
 
 class LinkedPoint(val x: Path, val y: Path, val dx: Int, val dy: Int)
@@ -98,7 +100,7 @@ data class LayerSpec(
 
 /** Turn an element back into the description makeLayer takes (used by duplicate and bring-to-front). */
 fun specOf(e: Element): LayerSpec = LayerSpec(
-    kind = e.kind, x = e.x, y = e.y, w = e.w, h = e.h, ambient = e.ambient, source = e.source,
+    kind = e.kind, x = e.x, y = e.y, w = e.w, h = e.h, ambient = if (e.hasAmbient) e.ambient else null, source = e.source,
     color = e.color?.toList(), font = e.font, align = e.align, image = e.image, digits = e.digits,
     defaults = e.defaults, pivot = e.pivot ?: Pt(0, 0), centre = e.centre ?: Pt(0, 0),
     radius = e.radius, lineWidth = e.lineWidth, from = e.from, to = e.to,
@@ -113,10 +115,10 @@ private class Buf {
 fun readElements(layout: ByteArray, images: List<Picture>, screen: Screen = SCREENS["HWHD07"]!!): List<Element> {
     val els = ArrayList<Element>()
     fun rectPaths(base: List<PKey>, size: Boolean): List<Path> {
-        val r = arrayListOf(Path(base + PKey(1, 0), 1), Path(base + PKey(2, 0), 2))
+        val r = arrayListOf(Path(base, 1), Path(base, 2))
         if (size) {
-            r.add(Path(base + PKey(3, 0), 3))
-            r.add(Path(base + PKey(4, 0), 4))
+            r.add(Path(base, 3))
+            r.add(Path(base, 4))
         }
         return r
     }
@@ -277,6 +279,7 @@ fun readElements(layout: ByteArray, images: List<Picture>, screen: Screen = SCRE
                 kind = "other", name = "Other element (kept as it is)",
             )
         }
+        el.hasAmbient = allFields(body, af).isNotEmpty()
         els.add(el)
     }
 
