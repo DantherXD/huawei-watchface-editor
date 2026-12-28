@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import javax.imageio.ImageIO
+import java.util.zip.CRC32
+import java.util.zip.Inflater
 
 /**
  * Format tests against reference files made by the web editor's core.js (android/scripts/make-ref.js).
@@ -173,13 +173,14 @@ class CoreTest {
         var layout = face.layout
         val widget = els.first { it.kind == "widget" }
         layout = removeAt(layout, widget.path)
-        var ids = readElements(layout, face.images, face.screen).map { it.id }
+        val ids = readElements(layout, face.images, face.screen).map { it.id }
         assertFalse(ids.contains(widget.id))
-        for (el in els.filter { it.parent == null && it.kind != "widget" && it.name != "Background" }.sortedBy { it.path }) {
-            layout = removeAt(layout, el.path)
+        while (true) {
+            val now = readElements(layout, face.images, face.screen)
+            val target = now.firstOrNull { it.parent == null && it.kind != "widget" && it.name != "Background" } ?: break
+            layout = removeAt(layout, target.path)
         }
-        ids = readElements(layout, face.images, face.screen).map { it.name }
-        assertEquals(listOf("Background"), ids)
+        assertEquals(listOf("Background"), readElements(layout, face.images, face.screen).map { it.name })
         val withSpare = face.images + Picture(ARGB8888, 8, 8, ByteArray(8 * 8 * 4) { 255.toByte() })
         val small = compact(withSpare, layout, face.originalLayoutForTest(), face.images.size)
         assertEquals(8, withSpare.size)
@@ -271,12 +272,44 @@ class CoreTest {
             raw[i * 4 + 3] = 255.toByte()
         }
         val bytes = png(6, 4, raw)
-        assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), bytes.copyOfRange(0, 4))
-        val img = ImageIO.read(ByteArrayInputStream(bytes))
-        assertEquals(6, img.width)
-        assertEquals(4, img.height)
-        val argb = img.getRGB(5, 3)
-        assertEquals((raw[(3 * 6 + 5) * 4].toInt() and 255) shl 16 or ((raw[(3 * 6 + 5) * 4 + 1].toInt() and 255) shl 8) or (raw[(3 * 6 + 5) * 4 + 2].toInt() and 255), argb and 0xFFFFFF)
+        assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10), bytes.copyOfRange(0, 8))
+        // walk the chunks, check every CRC, inflate IDAT and compare the scanlines
+        var p = 8
+        var idat = ByteArray(0)
+        var sawEnd = false
+        while (p + 8 <= bytes.size) {
+            val len = ((bytes[p].toInt() and 255) shl 24) or ((bytes[p + 1].toInt() and 255) shl 16) or ((bytes[p + 2].toInt() and 255) shl 8) or (bytes[p + 3].toInt() and 255)
+            val type = String(bytes, p + 4, 4, Charsets.US_ASCII)
+            val data = bytes.copyOfRange(p + 8, p + 8 + len)
+            val crc = CRC32().apply { update(bytes, p + 4, 4 + len) }.value.toInt()
+            val stored = ((bytes[p + 8 + len].toInt() and 255) shl 24) or ((bytes[p + 9 + len].toInt() and 255) shl 16) or ((bytes[p + 10 + len].toInt() and 255) shl 8) or (bytes[p + 11 + len].toInt() and 255)
+            assertEquals("crc $type", crc, stored)
+            when (type) {
+                "IHDR" -> {
+                    val w = ((data[0].toInt() and 255) shl 24) or ((data[1].toInt() and 255) shl 16) or ((data[2].toInt() and 255) shl 8) or (data[3].toInt() and 255)
+                    val h = ((data[4].toInt() and 255) shl 24) or ((data[5].toInt() and 255) shl 16) or ((data[6].toInt() and 255) shl 8) or (data[7].toInt() and 255)
+                    assertEquals(6, w)
+                    assertEquals(4, h)
+                    assertEquals(8, data[8].toInt())
+                    assertEquals(6, data[9].toInt())
+                }
+                "IDAT" -> idat = idat + data
+                "IEND" -> sawEnd = true
+            }
+            p += 12 + len
+        }
+        assertTrue(sawEnd)
+        val inf = Inflater()
+        inf.setInput(idat)
+        val rows = ByteArray((6 * 4 + 1) * 4)
+        var got = 0
+        while (got < rows.size && !inf.finished()) got += inf.inflate(rows, got, rows.size - got)
+        inf.end()
+        assertEquals(rows.size, got)
+        for (y in 0 until 4) {
+            assertEquals(0, rows[y * 25].toInt())
+            assertArrayEquals(raw.copyOfRange(y * 24, y * 24 + 24), rows.copyOfRange(y * 25 + 1, y * 25 + 25))
+        }
     }
 
     @Test
