@@ -183,7 +183,7 @@ fun ColourRow(label: String, hex: String, modifier: Modifier = Modifier, disable
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(parseColor(hex))
+                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(parseColor(hex)))
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
             )
             Spacer(Modifier.width(10.dp))
@@ -210,7 +210,7 @@ fun ColorPickerDialog(title: String, initial: String, onDismiss: () -> Unit, onP
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (valid) parseColor(hex) else Color.Gray)
+                        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (valid) Color(parseColor(hex)) else Color.Gray)
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -229,7 +229,7 @@ fun ColorPickerDialog(title: String, initial: String, onDismiss: () -> Unit, onP
                             row.forEach { c ->
                                 val on = hex.equals(c, ignoreCase = true)
                                 Box(
-                                    Modifier.size(34.dp).clip(CircleShape).background(parseColor(c))
+                                    Modifier.size(34.dp).clip(CircleShape).background(Color(parseColor(c)))
                                         .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
                                         .clickable { hex = c },
                                 )
