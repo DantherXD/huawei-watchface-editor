@@ -35,21 +35,7 @@ jobs:
                 msg=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g' | head -c 1500)
                 echo "::error title=build::$msg"
               done
-            python3 - <<'PY'
-import glob, xml.etree.ElementTree as ET
-for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
-    try:
-        root = ET.parse(f).getroot()
-    except Exception:
-        continue
-    for tc in root.iter('testcase'):
-        for fail in list(tc.findall('failure')) + list(tc.findall('error')):
-            text = (fail.get('message') or '') + '\n' + (fail.text or '')
-            lines = [l.strip() for l in text.splitlines() if l.strip()][:14]
-            for l in lines:
-                l = l.replace('%', '%25')[:1500]
-                print(f"::error title={tc.get('name')}::{l}")
-PY
+            python3 scripts/report-tests.py
             exit $code
           fi
       - name: Build debug APK
