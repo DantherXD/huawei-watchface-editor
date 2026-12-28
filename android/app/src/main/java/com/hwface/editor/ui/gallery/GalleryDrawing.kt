@@ -229,12 +229,14 @@ private fun drawPhotoBase(canvas: Canvas, opt: GalleryOpt, crop: Crop, photo: Bi
     if (photo == null) return
     val f = galleryFraming(opt, crop, photo)
     val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    canvas.drawBitmap(
-        photo,
-        RectF(f.cx - f.vw / 2, f.cy - f.vh / 2, f.cx + f.vw / 2, f.cy + f.vh / 2),
-        RectF(0f, 0f, sc.w.toFloat(), sc.h.toFloat()),
-        paint,
-    )
+    val sx = sc.w / f.vw
+    val sy = sc.h / f.vh
+    canvas.save()
+    canvas.clipRect(0f, 0f, sc.w.toFloat(), sc.h.toFloat())
+    canvas.translate(-(f.cx - f.vw / 2) * sx, -(f.cy - f.vh / 2) * sy)
+    canvas.scale(sx, sy)
+    canvas.drawBitmap(photo, 0f, 0f, paint)
+    canvas.restore()
 }
 
 private fun drawBackdrop(canvas: Canvas, opt: GalleryOpt, crop: Crop, photo: Bitmap?, set: GallerySet?) {
@@ -270,7 +272,7 @@ private fun drawBackdrop(canvas: Canvas, opt: GalleryOpt, crop: Crop, photo: Bit
         paint.shader = gradient
         canvas.save()
         canvas.translate(x0 + rx, y0 + ph / 2f)
-        canvas.scale(1f, ph / pw)
+        canvas.scale(1f, ph / pw.toFloat())
         canvas.drawCircle(0f, 0f, rx, paint)
         canvas.restore()
         return
@@ -292,7 +294,10 @@ private fun drawBackdrop(canvas: Canvas, opt: GalleryOpt, crop: Crop, photo: Bit
     }
     val patch = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
     val pc = Canvas(patch)
-    pc.drawBitmap(from, null, RectF(0f, 0f, pw.toFloat(), ph.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+    pc.save()
+    pc.scale(pw / from.width.toFloat(), ph / from.height.toFloat())
+    pc.drawBitmap(from, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+    pc.restore()
     pc.drawColor(android.graphics.Color.argb((0.25f * s * 255).roundToInt().coerceIn(0, 255), 0, 0, 0))
     val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
