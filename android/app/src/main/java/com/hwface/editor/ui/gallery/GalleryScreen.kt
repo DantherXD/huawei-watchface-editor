@@ -381,15 +381,15 @@ fun GalleryScreen(editor: EditorViewModel, onBack: () -> Unit, onOpenEditor: () 
                 // The face itself, at its real pixel size then scaled (pixelated look on purpose).
                 drawIntoCanvas { c ->
                     val nc = c.nativeCanvas
-                    val p = Path()
+                    val p = android.graphics.Path()
                     if (scNow.round) {
                         val rad = min(scNow.w, scNow.h) * tr.z / 2f
                         val cx = scNow.w * tr.z / 2f + tr.ox
                         val cy = scNow.h * tr.z / 2f + tr.oy
-                        p.addOval(FaceBounds(cx - rad, cy - rad, cx + rad, cy + rad), Path.Direction.CW)
+                        p.addCircle(cx, cy, rad, android.graphics.Path.Direction.CW)
                     } else {
                         val r = min(scNow.w, scNow.h) * tr.z * 0.12f
-                        p.addRoundRect(RoundRect(FaceBounds(tr.ox, tr.oy, tr.ox + scNow.w * tr.z, tr.oy + scNow.h * tr.z), CornerRadius(r, r)), Path.Direction.CW)
+                        p.addRoundRect(tr.ox, tr.oy, tr.ox + scNow.w * tr.z, tr.oy + scNow.h * tr.z, r, r, android.graphics.Path.Direction.CW)
                     }
                     nc.save()
                     nc.clipPath(p)
@@ -666,10 +666,10 @@ private fun GalleryCompare(gvm: GalleryViewModel, split: Float, onSplit: (Float)
                         val rad = min(sc.w, sc.h) * z / 2f
                         val cx = tr.ox + sc.w * z / 2f
                         val cy = tr.oy + sc.h * z / 2f
-                        clip.addOval(FaceBounds(cx - rad, cy - rad, cx + rad, cy + rad), Path.Direction.CW)
+                        clip.addOval(FaceBounds(cx - rad, cy - rad, cx + rad, cy + rad), Path.Direction.Clockwise)
                     } else {
                         val r = min(sc.w, sc.h) * z * 0.12f
-                        clip.addRoundRect(RoundRect(FaceBounds(tr.ox, tr.oy, tr.ox + sc.w * z, tr.oy + sc.h * z), CornerRadius(r, r)), Path.Direction.CW)
+                        clip.addRoundRect(RoundRect(FaceBounds(tr.ox, tr.oy, tr.ox + sc.w * z, tr.oy + sc.h * z), CornerRadius(r, r)), Path.Direction.Clockwise)
                     }
                     clipPath(clip) {
                         val fullBmp = full.asAndroidBitmap()
