@@ -11,3 +11,6 @@ __pycache__/
 lab/
 # the one-file build of the editor
 dist/
+
+# Android unit-test reference faces (made by android/scripts/make-ref.js)
+!android/app/src/test/resources/ref/*.hwt
