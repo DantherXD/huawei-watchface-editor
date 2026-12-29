@@ -343,7 +343,7 @@ private fun LayerThumb(vm: EditorViewModel, e: Element) {
         contentAlignment = Alignment.Center,
     ) {
         if (im != null && im.w > 0 && im.h > 1) {
-            val bmp = remember(e.image, e.digits, e.preview, im.w, im.h) { pictureToBitmap(im) }
+            val bmp = remember(im, e.digits, e.image) { pictureToBitmap(im) }
             Image(
                 bitmap = bmp.asImageBitmap(), contentDescription = null,
                 contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp),

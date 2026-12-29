@@ -106,7 +106,7 @@ private fun formatSize(bytes: Long): String = when {
 
 private fun formatWhen(time: Long): String {
     val d = Date(time)
-    val cal = Calendar.getInstance().apply { time = d }
+    val cal = Calendar.getInstance().apply { setTime(d) }
     val now = Calendar.getInstance()
     val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
     val sameDay = cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
