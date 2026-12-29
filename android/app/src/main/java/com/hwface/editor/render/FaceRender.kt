@@ -49,6 +49,21 @@ fun pictureToBitmap(im: Picture): Bitmap {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     if (im.w > 0 && im.h > 0) {
         val rgba = toRGBA(im)
+        // HWT pictures store straight alpha, but an Android ARGB_8888 bitmap is premultiplied.
+        // Without this step, clear pixels that still hold a colour (common in exported hands and
+        // shadows) render as solid blocks, and soft edges look too bright.
+        if (im.fmt == ARGB8888) {
+            var i = 0
+            while (i < rgba.size) {
+                val a = rgba[i + 3].toInt() and 255
+                if (a != 255) {
+                    rgba[i] = ((rgba[i].toInt() and 255) * a / 255).toByte()
+                    rgba[i + 1] = ((rgba[i + 1].toInt() and 255) * a / 255).toByte()
+                    rgba[i + 2] = ((rgba[i + 2].toInt() and 255) * a / 255).toByte()
+                }
+                i += 4
+            }
+        }
         bmp.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
     }
     return bmp

@@ -6,10 +6,19 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +84,7 @@ import com.hwface.editor.domain.PreviewValues
 import com.hwface.editor.ui.theme.CardShape
 import com.hwface.editor.ui.theme.PillShape
 import com.hwface.editor.ui.theme.ThemeMode
+import com.hwface.editor.ui.theme.expressivePress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,23 +177,35 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onToggleTheme, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    when (themeMode) {
-                        ThemeMode.Dark -> Icons.Default.DarkMode
-                        ThemeMode.Light -> Icons.Default.LightMode
-                        ThemeMode.System -> Icons.Default.Schedule
+            val themeSource = remember { MutableInteractionSource() }
+            IconButton(onClick = onToggleTheme, interactionSource = themeSource, modifier = Modifier.size(48.dp).expressivePress(themeSource)) {
+                AnimatedContent(
+                    targetState = themeMode,
+                    transitionSpec = {
+                        (fadeIn() + scaleIn(initialScale = 0.6f, animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))) togetherWith
+                            (fadeOut() + scaleOut(targetScale = 0.6f))
                     },
-                    contentDescription = "Change theme (${themeMode.name})",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    label = "themeIcon",
+                ) { mode ->
+                    Icon(
+                        when (mode) {
+                            ThemeMode.Dark -> Icons.Default.DarkMode
+                            ThemeMode.Light -> Icons.Default.LightMode
+                            ThemeMode.System -> Icons.Default.Schedule
+                        },
+                        contentDescription = "Change theme (${themeMode.name})",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
 
+        val openSource = remember { MutableInteractionSource() }
         Button(
             onClick = { openLauncher.launch(arrayOf("*/*")) },
-            modifier = Modifier.fillMaxWidth().height(68.dp),
+            interactionSource = openSource,
+            modifier = Modifier.fillMaxWidth().height(68.dp).expressivePress(openSource, pressedScale = 0.97f),
             shape = PillShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -195,12 +217,14 @@ fun HomeScreen(
             Text("Open .hwt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(12.dp))
+        val gallerySource = remember { MutableInteractionSource() }
         Surface(
             onClick = onGallery,
+            interactionSource = gallerySource,
             shape = PillShape,
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().height(64.dp),
+            modifier = Modifier.fillMaxWidth().height(64.dp).expressivePress(gallerySource, pressedScale = 0.97f),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -232,12 +256,14 @@ fun HomeScreen(
         Spacer(Modifier.height(26.dp))
         Text("New face", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
+        val deviceSource = remember { MutableInteractionSource() }
         Box {
             Surface(
                 onClick = { deviceMenu = true },
+                interactionSource = deviceSource,
                 shape = CardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).expressivePress(deviceSource, pressedScale = 0.97f),
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -285,7 +311,11 @@ fun HomeScreen(
 
 @Composable
 private fun RecentRow(item: RecentItem, onClick: () -> Unit, onRemove: () -> Unit) {
-    Surface(onClick = onClick, shape = CardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick, interactionSource = source, shape = CardShape, color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().expressivePress(source, pressedScale = 0.97f),
+    ) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -322,7 +352,12 @@ private fun RecentRow(item: RecentItem, onClick: () -> Unit, onRemove: () -> Uni
 
 @Composable
 private fun TemplateCard(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick, interactionSource = source, shape = CardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.expressivePress(source, pressedScale = 0.95f),
+    ) {
         Column(
             Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

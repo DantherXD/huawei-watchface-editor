@@ -6,9 +6,26 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +44,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
@@ -51,6 +72,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +82,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +92,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,7 +107,9 @@ import androidx.compose.ui.unit.dp
 import com.hwface.editor.ui.theme.CardShape
 import com.hwface.editor.ui.theme.PillShape
 import com.hwface.editor.ui.theme.SheetShape
+import com.hwface.editor.ui.theme.expressivePress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -121,7 +151,9 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
     var pendingFontFamily by remember { mutableStateOf("time") }
     var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingName by remember { mutableStateOf("my-face.hwt") }
+    var sheetShown by remember { mutableStateOf<SheetKind?>(null) }
     var sheetDrag by remember { mutableStateOf(0f) }
+    var sheetDragging by remember { mutableStateOf(false) }
     val closeDrag = with(LocalDensity.current) { 72.dp.toPx() }
     val control = remember { CanvasControl() }
 
@@ -209,26 +241,12 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
             vm = vm,
             onBack = { requestBack() },
             onRename = { showRename = true },
-            onPreview = onPreview,
             onExport = { startExport() },
         )
         Column(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.fillMaxWidth().weight(1f)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ModePill("Normal", !st.aod) { vm.setMode(false) }
-                    val aodEnabled = st.screen.aod != null || vm.hasAod()
-                    ModePill("AOD", st.aod, enabled = aodEnabled) { vm.setMode(true) }
-                    Spacer(Modifier.weight(1f))
-                    if (st.dirty) {
-                        Text("Unsaved changes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    FaceCanvas(vm, Modifier.fillMaxSize(), control)
+                    FaceCanvas(vm, Modifier.fillMaxSize(), control, refitKey = (sheet ?: sheetShown) != null)
                     if (st.open && st.els.none { it.kind != "widget" && it.name != "Background" }) {
                         Surface(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
@@ -250,34 +268,77 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                         )
                     }
                 }
+                val playSource = remember { MutableInteractionSource() }
+                val zoomOutSource = remember { MutableInteractionSource() }
+                val zoomFitSource = remember { MutableInteractionSource() }
+                val zoomInSource = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.End,
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    IconButton(
+                        onClick = onPreview, enabled = st.open, interactionSource = playSource,
+                        modifier = Modifier.size(48.dp).expressivePress(playSource, st.open),
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Full-screen preview")
+                    }
+                    Spacer(Modifier.weight(1f))
                     Surface(shape = PillShape, color = MaterialTheme.colorScheme.surface) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { control.zoomBy(0.8f) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(
+                                onClick = { control.zoomBy(0.8f) }, interactionSource = zoomOutSource,
+                                modifier = Modifier.size(48.dp).expressivePress(zoomOutSource),
+                            ) {
                                 Icon(Icons.Default.Remove, contentDescription = "Zoom out")
                             }
                             Box(
-                                Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp).clickable(onClickLabel = "Fit to screen") { control.fit() },
+                                Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp)
+                                    .clickable(
+                                        interactionSource = zoomFitSource,
+                                        indication = LocalIndication.current,
+                                        onClickLabel = "Fit to screen",
+                                    ) { control.fit() }
+                                    .expressivePress(zoomFitSource, pressedScale = 0.9f),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text("${(control.zoom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
                             }
-                            IconButton(onClick = { control.zoomBy(1.25f) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(
+                                onClick = { control.zoomBy(1.25f) }, interactionSource = zoomInSource,
+                                modifier = Modifier.size(48.dp).expressivePress(zoomInSource),
+                            ) {
                                 Icon(Icons.Default.Add, contentDescription = "Zoom in")
                             }
                         }
                     }
                 }
-                if (st.selection.isNotEmpty()) {
+                if (st.selection.isEmpty()) Spacer(Modifier.height(8.dp))
+                AnimatedVisibility(
+                    visible = st.selection.isNotEmpty(),
+                    enter = expandVertically(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Bottom) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom) + fadeOut(tween(120)),
+                ) {
                     SelectionToolbar(vm)
-                } else {
-                    Spacer(Modifier.height(8.dp))
                 }
             }
-            val current = sheet
+            LaunchedEffect(sheet) {
+                if (sheet != null) sheetShown = sheet
+                else if (sheetShown != null) {
+                    delay(160)
+                    sheetShown = null
+                }
+            }
+            val current = sheet ?: sheetShown
+            val sheetProgress by animateFloatAsState(
+                targetValue = if (sheet != null) 1f else 0f,
+                animationSpec = if (sheet != null) spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow) else tween(150),
+                label = "sheetProgress",
+            )
+            val sheetRest by animateFloatAsState(
+                targetValue = if (sheetDragging) sheetDrag else 0f,
+                animationSpec = if (sheetDragging) snap() else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                label = "sheetRest",
+            )
             if (current == null) {
                 EditorBottomBar(onSelect = { sheet = it })
             } else {
@@ -285,7 +346,10 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1.05f)
-                        .offset { IntOffset(0, sheetDrag.roundToInt()) },
+                        .graphicsLayer {
+                            translationY = (1f - sheetProgress) * size.height * 0.4f + sheetRest
+                            alpha = sheetProgress.coerceIn(0f, 1f)
+                        },
                     shape = SheetShape,
                     color = MaterialTheme.colorScheme.surface,
                 ) {
@@ -296,18 +360,23 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                                 .heightIn(min = 48.dp)
                                 .pointerInput(current) {
                                     detectVerticalDragGestures(
+                                        onDragStart = {
+                                            sheetDragging = true
+                                            sheetDrag = 0f
+                                        },
                                         onVerticalDrag = { change, amount ->
                                             change.consume()
                                             sheetDrag = (sheetDrag + amount).coerceAtLeast(0f)
                                         },
                                         onDragEnd = {
+                                            sheetDragging = false
                                             if (sheetDrag > closeDrag) sheet = null
-                                            sheetDrag = 0f
                                         },
-                                        onDragCancel = { sheetDrag = 0f },
+                                        onDragCancel = { sheetDragging = false },
                                     )
                                 }
-                                .clickable { sheet = null },
+                                .clickable { sheet = null }
+                                .semantics { contentDescription = "Close panel" },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -315,18 +384,28 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                                     .background(MaterialTheme.colorScheme.outline),
                             )
                         }
-                        when (current) {
-                            SheetKind.Layers -> LayersContent(vm)
-                            SheetKind.Add -> AddContent(
-                                vm,
-                                onPickPicture = { addPictureLauncher.launch(arrayOf("image/*")) },
-                                onDone = { sheet = null },
-                            )
-                            SheetKind.Inspector -> InspectorContent(
-                                vm,
-                                onReplaceImage = { index -> replaceIndex = index; replaceLauncher.launch(arrayOf("image/*")) },
-                                onPickFont = { family -> pendingFontFamily = family; fontLauncher.launch(arrayOf("*/*")) },
-                            )
+                        AnimatedContent(
+                            targetState = current,
+                            modifier = Modifier.weight(1f, fill = false),
+                            transitionSpec = {
+                                (fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it / 20 }) togetherWith
+                                    (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 24 })
+                            },
+                            label = "sheetContent",
+                        ) { kind ->
+                            when (kind) {
+                                SheetKind.Layers -> LayersContent(vm)
+                                SheetKind.Add -> AddContent(
+                                    vm,
+                                    onPickPicture = { addPictureLauncher.launch(arrayOf("image/*")) },
+                                    onDone = { sheet = null },
+                                )
+                                SheetKind.Inspector -> InspectorContent(
+                                    vm,
+                                    onReplaceImage = { index -> replaceIndex = index; replaceLauncher.launch(arrayOf("image/*")) },
+                                    onPickFont = { family -> pendingFontFamily = family; fontLauncher.launch(arrayOf("*/*")) },
+                                )
+                            }
                         }
                     }
                 }
@@ -363,72 +442,180 @@ private fun EditorTopBar(
     vm: EditorViewModel,
     onBack: () -> Unit,
     onRename: () -> Unit,
-    onPreview: () -> Unit,
     onExport: () -> Unit,
 ) {
     val st = vm.state
+    val aodEnabled = st.screen.aod != null || vm.hasAod()
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+        val backSource = remember { MutableInteractionSource() }
+        IconButton(onClick = onBack, interactionSource = backSource, modifier = Modifier.size(48.dp).expressivePress(backSource)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         Column(
             Modifier.weight(1f).clickable(onClick = onRename).padding(horizontal = 4.dp, vertical = 6.dp),
         ) {
-            Text(
-                vm.state.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    vm.state.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (st.dirty) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                            .semantics { contentDescription = "Unsaved changes" },
+                    )
+                }
+            }
             Text(
                 if (st.aod) "Always-on display" else st.screen.name,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (aodEnabled) {
+            ModeSwitchButton(aod = st.aod, enabled = st.open, onToggle = { vm.setMode(!st.aod) })
+        }
         val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        IconButton(onClick = { vm.undo() }, enabled = st.canUndo, modifier = Modifier.size(48.dp)) {
+        val undoSource = remember { MutableInteractionSource() }
+        val redoSource = remember { MutableInteractionSource() }
+        IconButton(
+            onClick = { vm.undo() }, enabled = st.canUndo, interactionSource = undoSource,
+            modifier = Modifier.size(48.dp).expressivePress(undoSource, st.canUndo),
+        ) {
             Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (st.canUndo) MaterialTheme.colorScheme.onSurface else muted)
         }
-        IconButton(onClick = { vm.redo() }, enabled = st.canRedo, modifier = Modifier.size(48.dp)) {
+        IconButton(
+            onClick = { vm.redo() }, enabled = st.canRedo, interactionSource = redoSource,
+            modifier = Modifier.size(48.dp).expressivePress(redoSource, st.canRedo),
+        ) {
             Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (st.canRedo) MaterialTheme.colorScheme.onSurface else muted)
         }
-        IconButton(onClick = onPreview, enabled = st.open, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Full-screen preview")
-        }
-        Spacer(Modifier.width(4.dp))
-        Button(
-            onClick = onExport,
+        Spacer(Modifier.width(2.dp))
+        ExportSplitButton(
             enabled = st.open,
-            shape = PillShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            modifier = Modifier.height(48.dp),
+            blankPreview = vm.blankPreview,
+            onToggleBlank = { vm.blankPreview = !vm.blankPreview },
+            onExport = onExport,
+        )
+    }
+}
+
+/** One button switch for Normal / AOD, with a sliding thumb, in the title bar. */
+@Composable
+private fun ModeSwitchButton(aod: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val track by animateColorAsState(
+        targetValue = if (aod) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(220), label = "modeTrack",
+    )
+    val thumb by animateColorAsState(
+        targetValue = if (aod) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220), label = "modeThumb",
+    )
+    val thumbPos by animateFloatAsState(
+        targetValue = if (aod) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "modeThumbPos",
+    )
+    val travel = with(LocalDensity.current) { 16.dp.toPx() }
+    Box(
+        Modifier
+            .size(width = 48.dp, height = 48.dp)
+            .clip(PillShape)
+            .clickable(
+                interactionSource = source,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Switch,
+                onClick = onToggle,
+            )
+            .expressivePress(source, enabled)
+            .semantics {
+                contentDescription = if (aod) "Always-on display. Switch to the normal screen" else "Normal screen. Switch to always-on display"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(width = 40.dp, height = 24.dp).clip(PillShape).background(track).padding(3.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text("Export", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier.size(18.dp)
+                    .graphicsLayer { translationX = thumbPos * travel }
+                    .clip(CircleShape).background(thumb),
+            )
         }
     }
 }
 
+/** Export button with an arrow on the right that opens the export options. */
 @Composable
-private fun ModePill(label: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = PillShape,
-        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                label, style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+private fun ExportSplitButton(
+    enabled: Boolean,
+    blankPreview: Boolean,
+    onToggleBlank: () -> Unit,
+    onExport: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val mainSource = remember { MutableInteractionSource() }
+    val arrowSource = remember { MutableInteractionSource() }
+    val arrowTurn by animateFloatAsState(
+        targetValue = if (menu) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "exportArrow",
+    )
+    Box {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                onClick = onExport,
+                enabled = enabled,
+                interactionSource = mainSource,
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.height(48.dp).expressivePress(mainSource, enabled, pressedScale = 0.96f),
+            ) {
+                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("Export", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+            Surface(
+                onClick = { menu = true },
+                enabled = enabled,
+                interactionSource = arrowSource,
+                shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(width = 44.dp, height = 48.dp).expressivePress(arrowSource, enabled, pressedScale = 0.92f),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown, contentDescription = "Export options",
+                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = arrowTurn },
+                    )
+                }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Export .hwt") },
+                leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+                onClick = { menu = false; onExport() },
+            )
+            DropdownMenuItem(
+                text = { Text("Blank preview in watch list") },
+                leadingIcon = {
+                    Icon(
+                        if (blankPreview) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                        contentDescription = null,
+                    )
+                },
+                onClick = { onToggleBlank() },
             )
         }
     }
@@ -483,7 +670,11 @@ private fun SelectionToolbar(vm: EditorViewModel) {
                 }
                 ToolAction(Icons.Default.Delete, "Delete", enabled = canDelete) { vm.removeSelected() }
             }
-            if (showMove) {
+            AnimatedVisibility(
+                visible = showMove,
+                enter = expandVertically(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+            ) {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
                     NudgeButton(Icons.Default.KeyboardArrowLeft, "Left") { vm.nudge(-1, 0) }
                     NudgeButton(Icons.Default.KeyboardArrowUp, "Up") { vm.nudge(0, -1) }
@@ -502,17 +693,25 @@ private fun SelectionToolbar(vm: EditorViewModel) {
 
 @Composable
 private fun RowScope.ToolAction(icon: ImageVector, label: String, enabled: Boolean, active: Boolean = false, onClick: () -> Unit) {
-    val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val tint by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            active -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(200), label = "toolTint",
+    )
+    val source = remember { MutableInteractionSource() }
     Column(
         Modifier
             .weight(1f)
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = source, indication = LocalIndication.current,
+                enabled = enabled, role = Role.Button, onClick = onClick,
+            )
+            .expressivePress(source, enabled)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -524,7 +723,8 @@ private fun RowScope.ToolAction(icon: ImageVector, label: String, enabled: Boole
 
 @Composable
 private fun NudgeButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    val source = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, interactionSource = source, modifier = Modifier.size(48.dp).expressivePress(source)) {
         Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -545,8 +745,12 @@ private fun EditorBottomBar(onSelect: (SheetKind) -> Unit) {
 
 @Composable
 private fun RowScope.BottomItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .expressivePress(source, pressedScale = 0.96f)
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

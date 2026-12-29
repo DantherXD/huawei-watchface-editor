@@ -4,6 +4,19 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +63,7 @@ import java.io.ByteArrayOutputStream
 
 enum class AppScreen { Home, Editor, Gallery, Preview }
 
-private fun findActivity(ctx: Context?): Activity? {
+internal fun findActivity(ctx: Context?): Activity? {
     var c = ctx
     while (c is ContextWrapper) {
         if (c is Activity) return c
@@ -107,7 +120,34 @@ fun App(vm: EditorViewModel = viewModel()) {
     WatchfaceTheme(themeMode) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize()) {
-                when (screen) {
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val springSpec = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                        when {
+                            targetState == AppScreen.Preview ->
+                                (fadeIn(tween(240)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))) togetherWith
+                                    (fadeOut(tween(160)) + scaleOut(targetScale = 1.03f, animationSpec = tween(180)))
+                            initialState == AppScreen.Preview ->
+                                (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f)) togetherWith fadeOut(tween(160))
+                            targetState == AppScreen.Gallery ->
+                                (slideInVertically(springSpec) { it / 4 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutVertically(tween(180)) { -it / 6 } + fadeOut(tween(140)))
+                            initialState == AppScreen.Gallery ->
+                                (slideInVertically(springSpec) { -it / 4 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutVertically(tween(180)) { it / 6 } + fadeOut(tween(140)))
+                            targetState.ordinal > initialState.ordinal ->
+                                (slideInHorizontally(springSpec) { it / 4 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(180)) { -it / 8 } + fadeOut(tween(140)))
+                            else ->
+                                (slideInHorizontally(springSpec) { -it / 4 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(180)) { it / 8 } + fadeOut(tween(140)))
+                        }
+                    },
+                    label = "appScreen",
+                ) { target ->
+                when (target) {
                     AppScreen.Home -> HomeScreen(
                         themeMode = themeMode,
                         onToggleTheme = {
@@ -166,7 +206,8 @@ fun App(vm: EditorViewModel = viewModel()) {
                         onExit = { screen = AppScreen.Editor },
                     )
                 }
-                SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 96.dp)) { data ->
+                }
+                SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 128.dp)) { data ->
                     Snackbar(
                         snackbarData = data,
                         containerColor = if (vm.toast?.error == true) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.inverseSurface,

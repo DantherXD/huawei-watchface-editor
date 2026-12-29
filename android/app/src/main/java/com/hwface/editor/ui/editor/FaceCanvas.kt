@@ -31,11 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -78,7 +81,7 @@ class CanvasControl {
  * marquee selection on empty space, two-finger pinch to zoom and pan, and snapping to guides.
  */
 @Composable
-fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: CanvasControl = remember { CanvasControl() }) {
+fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: CanvasControl = remember { CanvasControl() }, refitKey: Any? = null) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
@@ -95,8 +98,8 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         val st = vm.state
         val sw = st.screen.w.toFloat()
         val sh = st.screen.h.toFloat()
-        val mx = with(density) { 28.dp.toPx() }
-        val my = with(density) { 64.dp.toPx() }
+        val mx = with(density) { 16.dp.toPx() }
+        val my = with(density) { 20.dp.toPx() }
         val z = max(0.25f, min((viewSize.width - 2 * mx) / sw, (viewSize.height - 2 * my) / sh))
         zoom = z
         offset = Offset((viewSize.width - sw * z) / 2f, (viewSize.height - sh * z) / 2f)
@@ -112,8 +115,15 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         control.zoom = z
     }
 
-    LaunchedEffect(viewSize, vm.state.screen.code) {
-        if (viewSize != IntSize.Zero) fit()
+    // Fit when a face is opened, the device changes, or the panel opens or closes. The selection bar
+    // also changes the canvas size, but must not reset the zoom the user set.
+    var fittedKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(viewSize, vm.state.screen.code, refitKey) {
+        val key = "${vm.state.screen.code}|$refitKey"
+        if (viewSize != IntSize.Zero && fittedKey != key) {
+            fittedKey = key
+            fit()
+        }
     }
 
     SideEffect {
@@ -130,10 +140,17 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         return sorted.firstOrNull { it.kind != "widget" } ?: sorted.firstOrNull()
     }
 
+    val colors = MaterialTheme.colorScheme
+    val frame by animateColorAsState(
+        targetValue = if (vm.state.aod) colors.tertiary else colors.outline,
+        animationSpec = tween(260),
+        label = "faceFrame",
+    )
     Box(modifier.fillMaxSize()) {
         Canvas(
             Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 .onSizeChanged { viewSize = it }
                 .pointerInput(Unit) {
                     val touchRadius = with(density) { 30.dp.toPx() }
@@ -246,9 +263,9 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
             val sw = st.screen.w
             val sh = st.screen.h
             val painter = vm.painter()
-            // The painter clears its canvas with drawColor, so clip it to the canvas box.
-            // Without the clip it also wipes the top bar and the mode pills drawn before it.
-            clipRect {
+            // The painter clears its canvas with drawColor. Clip it to the face box only, so the
+            // stage around the face follows the app theme and the top bar stays untouched.
+            clipRect(offset.x, offset.y, offset.x + sw * zoom, offset.y + sh * zoom) {
                 drawIntoCanvas { c ->
                     val nc = c.nativeCanvas
                     nc.save()
@@ -259,7 +276,6 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 }
             }
             // frame
-            val frame = if (st.aod) Color(0xFFC7B8E8) else Color(0xFF39404E)
             if (st.screen.round) {
                 drawCircle(frame, radius = min(sw, sh) / 2f * zoom, center = screenPoint(sw / 2f, sh / 2f), style = Stroke(1.5.dp.toPx()))
             } else {
@@ -279,13 +295,13 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 }
             }
             // label
-            val labelStyle = TextStyle(color = if (st.aod) Color(0xFFB48CFF) else Color(0xFF9AA4B2), fontSize = 11.sp)
+            val labelStyle = TextStyle(color = if (st.aod) colors.tertiary else colors.onSurfaceVariant, fontSize = 11.sp)
             val label = if (st.aod) "Always-on display (AOD)" else "${st.screen.name} \u00b7 $sw \u00d7 $sh"
             val labelTop = Offset(offset.x, max(4f, offset.y - 18.dp.toPx()))
             drawText(measurer, label, topLeft = labelTop, style = labelStyle)
 
             // selection outlines
-            val primary = Color(0xFFB1C8EE)
+            val primary = colors.primary
             val dashed = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
             val sel = st.els.filter { st.selection.contains(it.id) && it.placed && vm.shown().any { s -> s.id == it.id } }
             for (e in sel) {
@@ -310,7 +326,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 }
                 // size badge
                 val badgeText = "${b.w} \u00d7 ${b.h}  at  ${b.x}, ${b.y}"
-                val badgeStyle = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                val badgeStyle = TextStyle(color = colors.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 val layout = measurer.measure(AnnotatedString(badgeText), badgeStyle)
                 val pad = 8.dp.toPx()
                 val w = layout.size.width + pad * 2
@@ -343,5 +359,3 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
     }
 }
 
-// Corner radius helper kept for clarity of the handle drawing.
-private val handleCorner = CornerRadius(8f, 8f)

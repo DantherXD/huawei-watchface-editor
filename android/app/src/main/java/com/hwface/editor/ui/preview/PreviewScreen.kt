@@ -2,6 +2,9 @@ package com.hwface.editor.ui.preview
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -16,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +29,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.hwface.editor.domain.PreviewValues
 import com.hwface.editor.domain.WEEK
+import com.hwface.editor.render.BitmapCache
 import com.hwface.editor.render.FacePainter
 import com.hwface.editor.ui.editor.EditorViewModel
+import com.hwface.editor.ui.findActivity
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import kotlin.math.min
@@ -51,8 +62,23 @@ private fun nowPreview(): PreviewValues {
 @Composable
 fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
     BackHandler { onExit() }
+    val view = LocalView.current
+    // Hide the phone's status and navigation bars so only the face is on screen.
+    DisposableEffect(Unit) {
+        val window = findActivity(view.context)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     var pv by remember { mutableStateOf(nowPreview()) }
     var hint by remember { mutableStateOf(true) }
+    val appear = remember { Animatable(0.86f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+    }
     LaunchedEffect(Unit) {
         while (true) {
             pv = nowPreview()
@@ -64,8 +90,10 @@ fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
         hint = false
     }
     val st = vm.state
-    val painter = remember(st.screen, vm.fontResolver) { FacePainter(st.screen, pv, vm.fontResolver) }
-    val livePainter = remember(st.screen, pv) { FacePainter(st.screen, pv, vm.fontResolver) }
+    // One bitmap cache for the whole preview: the pictures stay decoded as the clock ticks.
+    val cache = remember { BitmapCache() }
+    val livePainter = remember(st.screen, pv, vm.fontResolver) { FacePainter(st.screen, pv, vm.fontResolver, cache) }
+    val aod = st.aod
     Box(
         Modifier
             .fillMaxSize()
@@ -73,7 +101,13 @@ fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onExit() },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = appear.value
+                scaleY = appear.value
+                alpha = ((appear.value - 0.84f) / 0.16f).coerceIn(0f, 1f)
+            },
+        ) {
             val sw = st.screen.w.toFloat()
             val sh = st.screen.h.toFloat()
             val z = min(size.width / sw, size.height / sh)
@@ -84,7 +118,8 @@ fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
                 nc.save()
                 nc.translate(ox, oy)
                 nc.scale(z, z)
-                livePainter.draw(nc, st.els, st.images, null, false)
+                // Show the same mode (Normal or AOD) that is open in the editor.
+                livePainter.draw(nc, st.els, st.images, null, aod)
                 nc.restore()
             }
         }
@@ -92,7 +127,7 @@ fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = Color(0xAA111111),
-                modifier = Modifier.padding(bottom = 32.dp),
+                modifier = Modifier.padding(bottom = 40.dp),
             ) {
                 Text(
                     "Live preview \u00b7 tap to go back", color = Color.White,

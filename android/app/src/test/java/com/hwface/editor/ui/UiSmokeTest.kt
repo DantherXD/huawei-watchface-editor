@@ -1,0 +1,95 @@
+package com.hwface.editor.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hwface.editor.MainActivity
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+class UiSmokeTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val w = view.width.coerceAtLeast(1)
+        val h = view.height.coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        val dir = File("build/shots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun openAnalog() {
+        rule.onNodeWithText("Analog").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Export"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun homeAndEditorScreens() {
+        shot("01-home")
+        openAnalog()
+        shot("02-editor-normal")
+
+        rule.onNodeWithContentDescription("Normal screen. Switch to always-on display").performClick()
+        shot("03-editor-aod")
+        rule.onNodeWithContentDescription("Always-on display. Switch to the normal screen").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Layers").performClick()
+        shot("04-editor-layers-sheet")
+        rule.onNodeWithContentDescription("Close panel").performClick()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Add").performClick()
+        shot("05-editor-add-sheet")
+        rule.onNodeWithContentDescription("Close panel").performClick()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Properties").performClick()
+        shot("06-editor-properties-sheet")
+        rule.onNodeWithContentDescription("Close panel").performClick()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription("Export options").performClick()
+        rule.onNodeWithText("Export .hwt").assertExists()
+        rule.onNodeWithText("Blank preview in watch list").assertExists()
+        shot("07-export-menu")
+    }
+
+    @Test
+    fun lightThemeEditor() {
+        rule.onNodeWithContentDescription("Change theme (Dark)").performClick()
+        openAnalog()
+        shot("09-editor-light")
+    }
+
+    @Test
+    fun livePreview() {
+        openAnalog()
+        rule.onNodeWithContentDescription("Full-screen preview").performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(400)
+        shot("08-live-preview")
+    }
+}
