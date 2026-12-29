@@ -32,6 +32,7 @@ import com.hwface.editor.core.fields
 import com.hwface.editor.core.fromRGBA
 import com.hwface.editor.core.moveTo
 import com.hwface.editor.core.newFace
+import com.hwface.editor.core.numberFieldInt
 import com.hwface.editor.core.openHwt
 import com.hwface.editor.core.patch
 import com.hwface.editor.core.readElements
@@ -112,6 +113,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var blankPreview by mutableStateOf(false)
     var dither by mutableStateOf(false)
     var fit by mutableStateOf("cover")
+
+    /** Names typed by the user in the Layers sheet. Shown only in the app; the file keeps no layer names. */
+    var layerAliases by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
 
     val styles = HashMap<String, GlyphStyle>()
     val customFonts = HashMap<String, Typeface>()
@@ -223,6 +228,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         undoStack.clear()
         redoStack.clear()
         styles.clear()
+        layerAliases = emptyMap()
         guides = emptyList()
         dirty = false
         dragBase = null
@@ -622,6 +628,59 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             ids.add(r.id)
         }
         setDoc(layout, selection = ids.toSet())
+    }
+
+    fun layerName(e: Element): String = layerAliases[e.id] ?: e.name
+
+    fun renameLayer(id: String, name: String) {
+        val trimmed = name.trim()
+        layerAliases = if (trimmed.isEmpty()) layerAliases - id else layerAliases + (id to trimmed)
+    }
+
+    /** True when a layer is a top-level layer that can change its place in the draw order. */
+    fun canReorder(e: Element): Boolean = e.parent == null && e.placed && e.path.size == 2 && e.path[1].f == 5
+
+    private fun layerSig(e: Element): List<Any?> = listOf(
+        e.kind, e.source, e.x, e.y, e.w, e.h, e.image, e.digits, e.hasAmbient, e.ambient, e.font, e.align,
+    )
+
+    /**
+     * Move a top-level layer to another place among the top-level layers of the same group.
+     * toIndex is in screen order: 0 is the top layer. It uses the same remove and add steps as bringToFront,
+     * so the file format and the export code stay unchanged.
+     */
+    fun moveLayer(id: String, toIndex: Int) {
+        val els = readElements(docLayout, docImages, state.screen)
+        val el = els.firstOrNull { it.id == id } ?: return
+        if (!canReorder(el)) {
+            showToast("Only top-level layers can be reordered.", true)
+            return
+        }
+        val groupPath = el.path[0]
+        val siblings = els.filter { canReorder(it) && it.path[0] == groupPath }
+        if (siblings.size < 2) return
+        val display = siblings.reversed()
+        val from = display.indexOfFirst { it.id == id }
+        if (from < 0) return
+        val target = toIndex.coerceIn(0, display.size - 1)
+        if (from == target) return
+        val ordered = display.toMutableList().also { it.add(target, it.removeAt(from)) }
+        val groupField = fields(docLayout).filter { it.f == 1 }.getOrNull(groupPath.nth) ?: return
+        val label = numberFieldInt(groupField.data ?: ByteArray(0), 1)
+        var layout = docLayout
+        for (plan in ordered.reversed()) {
+            val sig = layerSig(plan)
+            val cur = readElements(layout, docImages, state.screen)
+                .firstOrNull { canReorder(it) && it.path[0] == groupPath && layerSig(it) == sig } ?: continue
+            val removed = removeAt(layout, cur.path)
+            layout = addLayer(removed, label, specOf(cur)).layout
+        }
+        if (!layout.contentEquals(docLayout)) {
+            val movedSig = layerSig(el)
+            val newId = readElements(layout, docImages, state.screen)
+                .firstOrNull { canReorder(it) && it.path[0] == groupPath && layerSig(it) == movedSig }?.id ?: id
+            setDoc(layout, selection = setOf(newId))
+        }
     }
 
     fun bringToFront() {

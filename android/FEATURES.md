@@ -24,8 +24,10 @@
 - **Kids / Fit 3-5 / Band 11 screens**: new faces cannot be made for them; open an existing face
   as a template instead (same rule as the web editor).
 - **Arbitrary image rotation**: hands and arcs rotate; plain pictures and text cannot be rotated.
-- **Layer order**: only "bring to front" and duplicate are offered; dragging layers in the list
-  to reorder across groups is not implemented.
+- **Layer order**: drag in the Layers sheet reorders top-level layers inside their group, and
+  "To front" is still in the element panel. Layers in different layout groups and widget
+  children keep their fixed place. Layer names typed in the app are not saved in the `.hwt`
+  file, because the format has no layer names.
 - **Font metrics**: Android `Paint` metrics differ slightly from the browser's, so glyph
   pictures and text layout are close but not pixel-identical.
 - **Gallery blur**: same shrink-and-fade approach as the web editor, not a full-quality Gaussian.

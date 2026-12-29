@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,12 +65,19 @@ private const val MODE_RESIZE = 2
 private const val MODE_MARQUEE = 3
 private const val MODE_PINCH = 4
 
+/** Zoom controls shared with the editor screen, so the zoom pill can sit under the canvas. */
+class CanvasControl {
+    var zoom by mutableStateOf(1f)
+    var fit: () -> Unit = {}
+    var zoomBy: (Float) -> Unit = {}
+}
+
 /**
  * The editing canvas: a pixel-accurate drawing of the face with drag to move, corner handle to resize,
  * marquee selection on empty space, two-finger pinch to zoom and pan, and snapping to guides.
  */
 @Composable
-fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
+fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: CanvasControl = remember { CanvasControl() }) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
@@ -103,6 +111,12 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
 
     LaunchedEffect(viewSize, vm.state.screen.code) {
         if (viewSize != IntSize.Zero) fit()
+    }
+
+    SideEffect {
+        control.zoom = zoom
+        control.fit = { fit() }
+        control.zoomBy = { f -> zoomBy(f) }
     }
 
     fun currentHit(p: Offset): Element? {
@@ -237,7 +251,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 nc.restore()
             }
             // frame
-            val frame = if (st.aod) Color(0xFFB48CFF) else Color(0xFF5B6675)
+            val frame = if (st.aod) Color(0xFFC7B8E8) else Color(0xFF39404E)
             if (st.screen.round) {
                 drawCircle(frame, radius = min(sw, sh) / 2f * zoom, center = screenPoint(sw / 2f, sh / 2f), style = Stroke(1.5.dp.toPx()))
             } else {
@@ -263,7 +277,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
             drawText(measurer, label, topLeft = labelTop, style = labelStyle)
 
             // selection outlines
-            val primary = Color(0xFF0D99FF)
+            val primary = Color(0xFFB1C8EE)
             val dashed = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
             val sel = st.els.filter { st.selection.contains(it.id) && it.placed && vm.shown().any { s -> s.id == it.id } }
             for (e in sel) {
@@ -316,29 +330,6 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 val sz = Size(kotlin.math.abs(b.x - a.x) * zoom, kotlin.math.abs(b.y - a.y) * zoom)
                 drawRect(primary.copy(alpha = 0.15f), topLeft = tl, size = sz)
                 drawRect(primary, topLeft = tl, size = sz, style = Stroke(1.5.dp.toPx()))
-            }
-        }
-
-        // zoom controls
-        Surface(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 4.dp,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                IconButton(onClick = { zoomBy(0.8f) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Remove, contentDescription = "Zoom out")
-                }
-                Surface(onClick = { fit() }, color = Color.Transparent) {
-                    Text(
-                        "${(zoom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                    )
-                }
-                IconButton(onClick = { zoomBy(1.25f) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = "Zoom in")
-                }
             }
         }
     }
