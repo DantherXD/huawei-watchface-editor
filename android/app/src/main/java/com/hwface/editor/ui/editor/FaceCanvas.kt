@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,6 +100,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         val z = max(0.25f, min((viewSize.width - 2 * mx) / sw, (viewSize.height - 2 * my) / sh))
         zoom = z
         offset = Offset((viewSize.width - sw * z) / 2f, (viewSize.height - sh * z) / 2f)
+        control.zoom = z
     }
 
     fun zoomBy(factor: Float) {
@@ -107,6 +109,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         val cy = viewSize.height / 2f
         offset = Offset(cx - (cx - offset.x) * z / zoom, cy - (cy - offset.y) * z / zoom)
         zoom = z
+        control.zoom = z
     }
 
     LaunchedEffect(viewSize, vm.state.screen.code) {
@@ -193,6 +196,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                                             )
                                         } else offset + panChange
                                         zoom = newZoom
+                                        control.zoom = newZoom
                                         event.changes.forEach { it.consume() }
                                     }
                                 } else if (mode != MODE_PINCH) {
@@ -242,13 +246,17 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
             val sw = st.screen.w
             val sh = st.screen.h
             val painter = vm.painter()
-            drawIntoCanvas { c ->
-                val nc = c.nativeCanvas
-                nc.save()
-                nc.translate(offset.x, offset.y)
-                nc.scale(zoom, zoom)
-                painter.draw(nc, st.els, st.images, st.hidden, st.aod)
-                nc.restore()
+            // The painter clears its canvas with drawColor, so clip it to the canvas box.
+            // Without the clip it also wipes the top bar and the mode pills drawn before it.
+            clipRect {
+                drawIntoCanvas { c ->
+                    val nc = c.nativeCanvas
+                    nc.save()
+                    nc.translate(offset.x, offset.y)
+                    nc.scale(zoom, zoom)
+                    painter.draw(nc, st.els, st.images, st.hidden, st.aod)
+                    nc.restore()
+                }
             }
             // frame
             val frame = if (st.aod) Color(0xFFC7B8E8) else Color(0xFF39404E)

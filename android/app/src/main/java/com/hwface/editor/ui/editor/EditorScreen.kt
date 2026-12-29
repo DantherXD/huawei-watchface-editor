@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,9 +69,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.hwface.editor.ui.theme.CardShape
 import com.hwface.editor.ui.theme.PillShape
@@ -77,6 +82,7 @@ import com.hwface.editor.ui.theme.SheetShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private enum class SheetKind { Layers, Add, Inspector }
 
@@ -115,6 +121,8 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
     var pendingFontFamily by remember { mutableStateOf("time") }
     var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingName by remember { mutableStateOf("my-face.hwt") }
+    var sheetDrag by remember { mutableStateOf(0f) }
+    val closeDrag = with(LocalDensity.current) { 72.dp.toPx() }
     val control = remember { CanvasControl() }
 
     val replaceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -252,10 +260,10 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                                 Icon(Icons.Default.Remove, contentDescription = "Zoom out")
                             }
                             Box(
-                                Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).clickable { control.fit() },
+                                Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp).clickable(onClickLabel = "Fit to screen") { control.fit() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("Fit", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
+                                Text("${(control.zoom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
                             }
                             IconButton(onClick = { control.zoomBy(1.25f) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Add, contentDescription = "Zoom in")
@@ -274,13 +282,32 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                 EditorBottomBar(onSelect = { sheet = it })
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().weight(1.05f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.05f)
+                        .offset { IntOffset(0, sheetDrag.roundToInt()) },
                     shape = SheetShape,
                     color = MaterialTheme.colorScheme.surface,
                 ) {
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                         Box(
-                            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { sheet = null },
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .pointerInput(current) {
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { change, amount ->
+                                            change.consume()
+                                            sheetDrag = (sheetDrag + amount).coerceAtLeast(0f)
+                                        },
+                                        onDragEnd = {
+                                            if (sheetDrag > closeDrag) sheet = null
+                                            sheetDrag = 0f
+                                        },
+                                        onDragCancel = { sheetDrag = 0f },
+                                    )
+                                }
+                                .clickable { sheet = null },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
