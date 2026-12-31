@@ -28,7 +28,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon --console=plain 2>&1 | tee build/test.log
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/test.log"
       - name: Report failed tests
         if: failure()
         run: |
@@ -45,8 +45,8 @@ jobs:
                       print("::error title=" + str(tc.get("classname")) + "." + str(tc.get("name")) + "::" + msg + " || " + " | ".join(lines[:8])[:1200])
           PY
           fi
-          if [ -f build/test.log ]; then
-            grep -E "^e: |error: |FAILURE:|Compilation error|Could not" build/test.log | head -30 | while IFS= read -r line; do echo "::error title=Gradle::$line"; done
+          if [ -f "$RUNNER_TEMP/test.log" ]; then
+            grep -E "^e: |error: |FAILURE:|Compilation error|Could not" "$RUNNER_TEMP/test.log" | head -30 | while IFS= read -r line; do echo "::error title=Gradle::$line"; done
           fi
   release:
     needs: test
