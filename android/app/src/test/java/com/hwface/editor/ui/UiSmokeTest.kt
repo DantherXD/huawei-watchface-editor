@@ -54,7 +54,7 @@ class UiSmokeTest {
         openAnalog()
         shot("02-editor-normal")
 
-        // The Normal/AOD chip is on the size row.
+        // The Normal/AOD chip is on the size row; the Export menu has the same switch.
         rule.onNodeWithContentDescription("Normal screen. Switch to always-on display").performClick()
         rule.waitForIdle()
         shot("03-editor-aod")
@@ -82,7 +82,7 @@ class UiSmokeTest {
         rule.onNodeWithContentDescription("More export options").performClick()
         rule.onNodeWithText("Export .hwt").assertExists()
         rule.onNodeWithText("Share .hwt").assertExists()
-        rule.onNodeWithText("Normal screen").assertExists()
+        rule.onNodeWithText("Always-on display (AOD)").assertExists()
         rule.onNodeWithText("Blank preview in watch list").assertExists()
         shot("07-export-menu")
     }
