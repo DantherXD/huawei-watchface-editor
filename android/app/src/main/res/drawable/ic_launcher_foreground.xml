@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Foreground for the adaptive icon, made from icon.svg.
-  The artwork is scaled to 0.9 around its centre, and the pen badge is moved in and made smaller,
-  so that the whole drawing stays inside the 66 dp safe circle of the 108 dp icon.
+  Coordinates are in a 1024-unit viewport that maps to the 108 dp icon.
+  The artwork is scaled by 0.9 around (512, 512). The pen badge is moved from (746, 750) to
+  (692, 692) and its radius is cut from 112 to 76, so that the whole drawing stays inside the
+  66 dp safe circle (radius 33 dp = 312.9 units, centred on 512, 512) of the 108 dp icon.
+  Farthest point: badge centre is 254.56 units from the centre, plus 76 units of radius,
+  times 0.9 = 297.5 units = 31.37 dp. Rim: 328 x 0.9 = 295.2 units = 31.13 dp.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -92,30 +96,32 @@
         <path
             android:pathData="M501,512 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 z"
             android:fillColor="#0A84FF" />
-        <!-- pen badge, moved from (746,750) to (700,700) and scaled down -->
+        <!-- pen badge, moved from (746,750) to (692,692), radius 76 instead of 112 -->
         <path
-            android:pathData="M620,700 a80,80 0 1,0 160,0 a80,80 0 1,0 -160,0 z"
+            android:pathData="M616,692 a76,76 0 1,0 152,0 a76,76 0 1,0 -152,0 z"
             android:fillColor="#0C1532" />
-        <path android:pathData="M634,700 a66,66 0 1,0 132,0 a66,66 0 1,0 -132,0 z">
+        <path android:pathData="M630,692 a62,62 0 1,0 124,0 a62,62 0 1,0 -124,0 z">
             <aapt:attr name="android:fillColor">
                 <gradient
                     android:type="linear"
-                    android:startX="634"
-                    android:startY="634"
-                    android:endX="766"
-                    android:endY="766"
+                    android:startX="630"
+                    android:startY="630"
+                    android:endX="754"
+                    android:endY="754"
                     android:startColor="#22D3FF"
                     android:endColor="#0A72F5" />
             </aapt:attr>
         </path>
+        <!-- Pen paths use their own local coordinates around (0, 0), as in icon.svg's
+             "translate(746 750) rotate(45)". They now sit at the badge centre (692, 692). -->
         <group
-            android:translateX="-46"
-            android:translateY="-50"
-            android:pivotX="746"
-            android:pivotY="750"
+            android:translateX="692"
+            android:translateY="692"
+            android:pivotX="0"
+            android:pivotY="0"
             android:rotation="45"
-            android:scaleX="0.714"
-            android:scaleY="0.714">
+            android:scaleX="0.6739"
+            android:scaleY="0.6739">
             <path
                 android:pathData="M-20,-38H20V34L3,64Q0,69 -3,64L-20,34Z"
                 android:fillColor="#FFFFFF" />

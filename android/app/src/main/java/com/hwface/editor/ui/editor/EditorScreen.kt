@@ -536,7 +536,7 @@ private fun ExportSplitButton(
                 DropdownMenuItem(
                     text = { Text(if (aod) "Normal screen" else "Always-on display (AOD)") },
                     leadingIcon = { Icon(if (aod) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, contentDescription = null) },
-                    onClick = { onToggleMode() },
+                    onClick = { menu = false; onToggleMode() },
                 )
             }
             DropdownMenuItem(
@@ -547,7 +547,7 @@ private fun ExportSplitButton(
                         contentDescription = null,
                     )
                 },
-                onClick = { onToggleBlank() },
+                onClick = { menu = false; onToggleBlank() },
             )
         }
     }
@@ -861,7 +861,8 @@ private fun RowScope.NavItem(icon: ImageVector, label: String, active: Boolean, 
             .weight(1f)
             .fillMaxHeight()
             .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Tab, onClick = onClick)
-            .expressivePress(source, pressedScale = 0.94f),
+            .expressivePress(source, pressedScale = 0.94f)
+            .semantics { contentDescription = "$label tab" },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

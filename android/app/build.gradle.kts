@@ -12,8 +12,10 @@ android {
         applicationId = "com.hwface.editor"
         minSdk = 26
         targetSdk = 35
+        // The release workflow sets VERSION_NAME (for example 1.0.0) and VERSION_CODE
+        // (major * 10000 + minor * 100 + patch). A local build without them gets 1.0.0 / 1.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "1.0"
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
     }
 
     signingConfigs {
@@ -33,7 +35,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            // Sign only when the keystore is there. A local build without it gives an unsigned APK.
+            if (!System.getenv("KEYSTORE_FILE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

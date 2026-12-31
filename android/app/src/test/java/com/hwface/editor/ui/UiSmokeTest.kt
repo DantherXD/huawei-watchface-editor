@@ -42,36 +42,40 @@ class UiSmokeTest {
         }
     }
 
+    private fun closeSheet() {
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+    }
+
     @Test
     fun homeAndEditorScreens() {
         shot("01-home")
         openAnalog()
         shot("02-editor-normal")
 
-        rule.onNodeWithContentDescription("Normal screen. Switch to always-on display").performClick()
+        // The Normal/AOD switch is in the Export menu.
+        rule.onNodeWithContentDescription("More export options").performClick()
+        rule.onNodeWithText("Always-on display (AOD)").performClick()
+        rule.waitForIdle()
         shot("03-editor-aod")
-        rule.onNodeWithContentDescription("Always-on display. Switch to the normal screen").performClick()
+        rule.onNodeWithContentDescription("More export options").performClick()
+        rule.onNodeWithText("Normal screen").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText("Layers").performClick()
+        rule.onNodeWithContentDescription("Layers tab").performClick()
         shot("04-editor-layers-sheet")
-        rule.onNodeWithContentDescription("Close panel").performClick()
-        rule.mainClock.advanceTimeBy(400)
-        rule.waitForIdle()
+        closeSheet()
 
-        rule.onNodeWithText("Add").performClick()
+        rule.onNodeWithContentDescription("Add tab").performClick()
         shot("05-editor-add-sheet")
-        rule.onNodeWithContentDescription("Close panel").performClick()
-        rule.mainClock.advanceTimeBy(400)
-        rule.waitForIdle()
+        closeSheet()
 
-        rule.onNodeWithText("Properties").performClick()
+        rule.onNodeWithContentDescription("Properties tab").performClick()
         shot("06-editor-properties-sheet")
-        rule.onNodeWithContentDescription("Close panel").performClick()
-        rule.mainClock.advanceTimeBy(400)
-        rule.waitForIdle()
+        closeSheet()
 
-        rule.onNodeWithContentDescription("Export options").performClick()
+        rule.onNodeWithContentDescription("More export options").performClick()
         rule.onNodeWithText("Export .hwt").assertExists()
         rule.onNodeWithText("Blank preview in watch list").assertExists()
         shot("07-export-menu")
@@ -87,7 +91,7 @@ class UiSmokeTest {
     @Test
     fun livePreview() {
         openAnalog()
-        rule.onNodeWithContentDescription("Full-screen preview").performClick()
+        rule.onNodeWithContentDescription("Play preview").performClick()
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(400)
         shot("08-live-preview")

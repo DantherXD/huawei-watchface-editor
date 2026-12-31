@@ -1,6 +1,7 @@
 name: Release APK
 on:
   push:
+    branches: [main]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
@@ -67,8 +68,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: v1.0.${{ github.run_number }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/hwface-editor-$TAG.apk"
-          gh release create "$TAG" "$RUNNER_TEMP/hwface-editor-$TAG.apk#hwface-editor-$TAG.apk" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Watchface Editor $TAG" \
-            --notes "Signed release APK built from commit $GITHUB_SHA."
+          asset="$RUNNER_TEMP/hwface-editor-$TAG.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$asset"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$asset#hwface-editor-$TAG.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Watchface Editor $TAG" \
+              --notes "Signed release APK built from commit $GITHUB_SHA."
+          fi
