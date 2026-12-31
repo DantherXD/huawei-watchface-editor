@@ -68,6 +68,7 @@ import com.hwface.editor.render.drawTextPictures
 import com.hwface.editor.render.handPicture
 import com.hwface.editor.render.ringPicture
 import com.hwface.editor.render.parseColor
+import com.hwface.editor.render.pictureToBitmap
 import com.hwface.editor.render.rgbaFromHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -471,7 +472,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val list = selected()
         if (list.size != 1) return
         val e = list[0]
-        if (e.wPath == null || e.hPath == null || state.locked.contains(e.id)) return
+        if (state.locked.contains(e.id)) return
+        if (e.kind == "image" && e.image >= 0 && e.wPath == null) {
+            // A picture element has no width or height in the layout: the watch draws the picture at its
+            // own pixel size. To resize it, redraw the picture at the new size.
+            resizeImage(e.image, w?.let { clampInt(it, 4, max(4, state.screen.w - e.x)) }, h?.let { clampInt(it, 4, max(4, state.screen.h - e.y)) })
+            return
+        }
+        if (e.wPath == null || e.hPath == null) return
         var layout = docLayout
         if (w != null) layout = patch(layout, e.wPath, clampInt(w, 4, max(4, state.screen.w - e.x)))
         if (h != null) layout = patch(layout, e.hPath, clampInt(h, 4, max(4, state.screen.h - e.y)))
@@ -1110,6 +1118,27 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             i += 4
         }
         replaceImages(listOf(index to fromRGBA(im.fmt, im.w, im.h, px, false)))
+    }
+
+    /** Redraws picture [index] at a new pixel size, so a picture layer becomes bigger or smaller on the watch. */
+    fun resizeImage(index: Int, w: Int?, h: Int?) {
+        val old = docImages.getOrNull(index) ?: return
+        val nw = clampInt(w ?: old.w, 4, state.screen.w)
+        val nh = clampInt(h ?: old.h, 4, state.screen.h)
+        if (nw == old.w && nh == old.h) return
+        val src = pictureToBitmap(old)
+        val scaled = Bitmap.createScaledBitmap(src, nw, nh, true)
+        val px = IntArray(nw * nh)
+        scaled.getPixels(px, 0, nw, 0, 0, nw, nh)
+        val rgba = ByteArray(nw * nh * 4)
+        for (i in px.indices) {
+            val p = px[i]
+            rgba[i * 4] = ((p shr 16) and 255).toByte()
+            rgba[i * 4 + 1] = ((p shr 8) and 255).toByte()
+            rgba[i * 4 + 2] = (p and 255).toByte()
+            rgba[i * 4 + 3] = ((p ushr 24) and 255).toByte()
+        }
+        replaceImages(listOf(index to fromRGBA(old.fmt, nw, nh, rgba, dither)))
     }
 
     fun restoreOriginalImage(index: Int) {

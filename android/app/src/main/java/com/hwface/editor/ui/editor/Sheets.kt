@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -188,11 +189,11 @@ fun Segmented(
 private fun cardFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
     cursorColor = MaterialTheme.colorScheme.primary,
     focusedBorderColor = MaterialTheme.colorScheme.primary,
     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -204,9 +205,10 @@ private fun cardFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 fun NumberField(label: String, value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     var text by remember(value) { mutableStateOf(value.toString()) }
+    var focused by remember { mutableStateOf(false) }
     fun commit() {
         val v = text.toIntOrNull()
-        if (v != null && v != value) onChange(v)
+        if (v != null && v != value) onChange(v) else text = value.toString()
     }
     OutlinedTextField(
         value = text,
@@ -216,7 +218,12 @@ fun NumberField(label: String, value: Int, onChange: (Int) -> Unit, modifier: Mo
         enabled = enabled,
         shape = RoundedCornerShape(14.dp),
         colors = cardFieldColors(),
-        modifier = modifier,
+        // Apply the number when the field loses focus too, so tapping another field or closing the
+        // keyboard keeps the change. The keyboard Done key applies it as well.
+        modifier = modifier.onFocusChanged { state ->
+            if (focused && !state.isFocused) commit()
+            focused = state.isFocused
+        },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         keyboardActions = KeyboardActions(onDone = { commit() }),
         textStyle = MaterialTheme.typography.bodyMedium,
@@ -926,9 +933,13 @@ private fun SelectedContent(vm: EditorViewModel, sel: List<Element>, onReplaceIm
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("X", b.x, { vm.placeSelected(it, b.y) }, Modifier.weight(1f))
             NumberField("Y", b.y, { vm.placeSelected(b.x, it) }, Modifier.weight(1f))
-            val sizable = single != null && single.wPath != null && !st.locked.contains(single.id)
+            val sizable = single != null && (single.wPath != null || (single.kind == "image" && single.image >= 0)) && !st.locked.contains(single.id)
             NumberField("W", b.w, { if (it > 0) vm.resizeSelected(it, null) }, Modifier.weight(1f), enabled = sizable)
             NumberField("H", b.h, { if (it > 0) vm.resizeSelected(null, it) }, Modifier.weight(1f), enabled = sizable)
+        }
+        if (single?.kind == "image") {
+            Spacer(Modifier.height(6.dp))
+            Note("The face file has no size for a picture, so W and H redraw this picture at the new size. Undo brings the old picture back.")
         }
         Spacer(Modifier.height(10.dp))
         Text("Align", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
