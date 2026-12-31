@@ -46,11 +46,8 @@ async function main() {
   layout = w.layout;
   const sample = await HW.openHwt(await HW.saveHwt({ ...base, layout, images }, 'Sample'));
   put('sample.hwt', await HW.saveHwt(sample, 'Sample'));
-  put('sample.json', JSON.stringify({ ids, widget: w.id, images: images.length, picIndex: [p10, p12] }));
 
-  // XML, flatten and hash references
-  const text = new TextDecoder().decode(sample.entries.find((e) => e.name === 'description.xml').data);
-  put('description.xml', text);
+  // flatten and hash references
   const w194 = 64, h = 40, sky = new Uint8ClampedArray(w194 * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w194; x++) sky.set([40 + (x >> 3), 90 + (y >> 2) + ((x * 7 + y * 13) % 3), 200 - (x >> 4), 255], (y * w194 + x) * 4);
   put('sky.bin', sky);
