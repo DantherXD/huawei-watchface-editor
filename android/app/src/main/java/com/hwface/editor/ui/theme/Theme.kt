@@ -12,51 +12,61 @@ import androidx.compose.ui.unit.dp
 
 enum class ThemeMode { Dark, Light, System }
 
-// Shared shapes: cards 16 dp, bottom sheets 26 dp.
+// Shared shapes: cards 16 dp, tiles 24 dp, bottom sheets 28 dp.
 val CardShape = RoundedCornerShape(16.dp)
-val SheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+val TileShape = RoundedCornerShape(24.dp)
+val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 val PillShape = RoundedCornerShape(percent = 50)
 
 // Design colours (dark, the default).
-val AppBackground = Color(0xFF0F1115)
-val AppSheet = Color(0xFF1A1D24)
-val AppCard = Color(0xFF222630)
-val AppPrimary = Color(0xFFB1C8EE)
-val AppOnPrimary = Color(0xFF14233D)
-val AppSelected = Color(0xFF3E5375)
-val AppChip = Color(0xFF262B36)
-val AppText = Color(0xFFE8ECF2)
-val AppMuted = Color(0xFF9AA4B2)
+val AppBackground = Color(0xFF111318)
+val AppSheet = Color(0xFF1D2024)
+val AppCard = Color(0xFF282A2F)
+val AppPrimary = Color(0xFFA8C8FF)
+val AppOnPrimary = Color(0xFF06305F)
+val AppSelected = Color(0xFF264777)
+val AppOnSelected = Color(0xFFD6E3FF)
+val AppChip = Color(0xFF282A2F)
+val AppText = Color(0xFFE2E2E9)
+val AppMuted = Color(0xFFC4C6CF)
+val AppHandle = Color(0xFF8E9099)
+val AppNavPill = Color(0xFF3D4758)
+val AppPlay = Color(0xFFD9BDE3)
+val AppOnPlay = Color(0xFF3D2946)
+val AppDanger = Color(0xFF5C1A1B)
+val AppOnDanger = Color(0xFFFFDAD6)
 
 private val DarkColors = darkColorScheme(
     primary = AppPrimary,
     onPrimary = AppOnPrimary,
     primaryContainer = AppSelected,
-    onPrimaryContainer = Color(0xFFE8EEFA),
+    onPrimaryContainer = AppOnSelected,
     secondary = AppPrimary,
     onSecondary = AppOnPrimary,
-    secondaryContainer = AppSelected,
-    onSecondaryContainer = Color(0xFFE8EEFA),
-    tertiary = Color(0xFFC7B8E8),
-    onTertiary = Color(0xFF241A3A),
+    secondaryContainer = AppNavPill,
+    onSecondaryContainer = AppText,
+    tertiary = AppPlay,
+    onTertiary = AppOnPlay,
+    tertiaryContainer = Color(0xFF573E5C),
+    onTertiaryContainer = Color(0xFFF2DAF7),
     background = AppBackground,
     onBackground = AppText,
     surface = AppSheet,
     onSurface = AppText,
     surfaceVariant = AppChip,
     onSurfaceVariant = AppMuted,
-    surfaceContainerLow = Color(0xFF15181E),
+    surfaceContainerLow = Color(0xFF17191D),
     surfaceContainer = AppSheet,
     surfaceContainerHigh = AppCard,
     surfaceContainerHighest = AppCard,
-    outline = Color(0xFF39404E),
-    outlineVariant = Color(0xFF2A303B),
+    outline = Color(0xFF44474E),
+    outlineVariant = Color(0xFF30343A),
     error = Color(0xFFFF8A8A),
     onError = Color(0xFF3A0000),
-    errorContainer = Color(0xFF5A1F24),
-    onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE8ECF2),
-    inverseOnSurface = Color(0xFF1A1D24),
+    errorContainer = AppDanger,
+    onErrorContainer = AppOnDanger,
+    inverseSurface = AppText,
+    inverseOnSurface = AppSheet,
 )
 
 private val LightColors = lightColorScheme(
@@ -68,8 +78,10 @@ private val LightColors = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFD6E0F2),
     onSecondaryContainer = Color(0xFF14233D),
-    tertiary = Color(0xFF5A4A7A),
+    tertiary = Color(0xFF6B4E7A),
     onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEED7F5),
+    onTertiaryContainer = Color(0xFF2B1530),
     background = Color(0xFFF2F4F8),
     onBackground = Color(0xFF14233D),
     surface = Color(0xFFFFFFFF),

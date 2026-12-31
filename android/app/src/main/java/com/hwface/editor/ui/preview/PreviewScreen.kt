@@ -11,13 +11,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.hwface.editor.ui.theme.expressivePress
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -123,17 +132,59 @@ fun PreviewScreen(vm: EditorViewModel, onExit: () -> Unit) {
                 nc.restore()
             }
         }
-        AnimatedVisibility(visible = hint, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xAA111111),
-                modifier = Modifier.padding(bottom = 40.dp),
-            ) {
-                Text(
-                    "Live preview \u00b7 tap to go back", color = Color.White,
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+        val aodEnabled = st.screen.aod != null || vm.hasAod()
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(visible = hint, enter = fadeIn(), exit = fadeOut()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xAA111111),
+                    modifier = Modifier.padding(bottom = 12.dp),
+                ) {
+                    Text(
+                        "Live preview \u00b7 tap the face to go back", color = Color.White,
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
             }
+            if (aodEnabled) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xCC1D2024),
+                    modifier = Modifier.semantics { contentDescription = "Preview mode" },
+                ) {
+                    Row(
+                        Modifier.padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        ModePill("Normal", selected = !aod, onClick = { vm.setMode(false) })
+                        ModePill("AOD", selected = aod, onClick = { vm.setMode(true) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = source,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) Color(0xFFA8C8FF) else Color.Transparent,
+        contentColor = if (selected) Color(0xFF06305F) else Color(0xFFE2E2E9),
+        modifier = Modifier
+            .height(36.dp)
+            .expressivePress(source, pressedScale = 0.94f)
+            .semantics { contentDescription = if (selected) "$label preview, selected" else "Switch to $label preview" },
+    ) {
+        Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }

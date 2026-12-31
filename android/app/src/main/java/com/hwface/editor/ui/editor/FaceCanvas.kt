@@ -72,6 +72,7 @@ private const val MODE_PINCH = 4
 /** Zoom controls shared with the editor screen, so the zoom pill can sit under the canvas. */
 class CanvasControl {
     var zoom by mutableStateOf(1f)
+    var fitZoom by mutableStateOf(1f)
     var fit: () -> Unit = {}
     var zoomBy: (Float) -> Unit = {}
 }
@@ -87,6 +88,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
     val measurer = rememberTextMeasurer()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember { mutableStateOf(1f) }
+    var fitZoom by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var marquee by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
 
@@ -103,7 +105,9 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
         val z = max(0.25f, min((viewSize.width - 2 * mx) / sw, (viewSize.height - 2 * my) / sh))
         zoom = z
         offset = Offset((viewSize.width - sw * z) / 2f, (viewSize.height - sh * z) / 2f)
+        fitZoom = z
         control.zoom = z
+        control.fitZoom = z
     }
 
     fun zoomBy(factor: Float) {
@@ -128,6 +132,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
 
     SideEffect {
         control.zoom = zoom
+        control.fitZoom = fitZoom
         control.fit = { fit() }
         control.zoomBy = { f -> zoomBy(f) }
     }
@@ -223,7 +228,7 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                                         MODE_MOVE -> {
                                             if (!moved && (ch.position - down.position).getDistance() > 3f) moved = true
                                             if (moved) {
-                                                vm.dragMove((p.x - startFace.x).roundToInt(), (p.y - startFace.y).roundToInt(), true, zoom0)
+                                                vm.dragMove((p.x - startFace.x).roundToInt(), (p.y - startFace.y).roundToInt(), vm.snapGrid, zoom0)
                                                 val nowSnap = vm.guides.isNotEmpty()
                                                 if (nowSnap && !snapped) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 snapped = nowSnap
@@ -275,6 +280,28 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                     nc.restore()
                 }
             }
+            // grid and centre lines while Snap to grid is on
+            if (vm.snapGrid) {
+                val gridColor = Color(0xFF5FB4FF)
+                val left = offset.x
+                val top = offset.y
+                val right = left + sw * zoom
+                val bottom = top + sh * zoom
+                val lineW = 1.dp.toPx()
+                for (i in 1 until 8) {
+                    val x = left + sw * zoom * i / 8f
+                    drawLine(gridColor.copy(alpha = 0.16f), Offset(x, top), Offset(x, bottom), lineW)
+                }
+                for (i in 1 until 10) {
+                    val y = top + sh * zoom * i / 10f
+                    drawLine(gridColor.copy(alpha = 0.16f), Offset(left, y), Offset(right, y), lineW)
+                }
+                val centreDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                val cx = left + sw * zoom / 2f
+                val cy = top + sh * zoom / 2f
+                drawLine(gridColor.copy(alpha = 0.45f), Offset(cx, top), Offset(cx, bottom), lineW, pathEffect = centreDash)
+                drawLine(gridColor.copy(alpha = 0.45f), Offset(left, cy), Offset(right, cy), lineW, pathEffect = centreDash)
+            }
             // frame
             if (st.screen.round) {
                 drawCircle(frame, radius = min(sw, sh) / 2f * zoom, center = screenPoint(sw / 2f, sh / 2f), style = Stroke(1.5.dp.toPx()))
@@ -315,6 +342,15 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 val b = boundsOf(sel)
                 if (sel.size > 1) {
                     drawRect(primary, topLeft = screenPoint(b.x.toFloat(), b.y.toFloat()), size = Size(b.w * zoom, b.h * zoom), style = Stroke(1.5.dp.toPx(), pathEffect = dashed))
+                }
+                // four corner handles on the selection box
+                for (c in listOf(
+                    Offset(b.x.toFloat(), b.y.toFloat()),
+                    Offset((b.x + b.w).toFloat(), b.y.toFloat()),
+                    Offset(b.x.toFloat(), (b.y + b.h).toFloat()),
+                    Offset((b.x + b.w).toFloat(), (b.y + b.h).toFloat()),
+                )) {
+                    drawCircle(primary, 4.5.dp.toPx(), screenPoint(c.x, c.y))
                 }
                 // resize handle for text boxes and widgets
                 if (sel.size == 1 && sel[0].wPath != null && !st.locked.contains(sel[0].id)) {

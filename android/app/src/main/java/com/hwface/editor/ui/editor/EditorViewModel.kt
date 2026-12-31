@@ -97,6 +97,9 @@ data class EditorUiState(
 
 data class UiToast(val id: Long, val text: String, val error: Boolean)
 
+/** Step in pixels for each nudge press while Snap to grid is on. */
+const val GRID_STEP = 12
+
 private class Snap(val layout: ByteArray, val images: List<Picture>, val title: String)
 
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
@@ -113,6 +116,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var blankPreview by mutableStateOf(false)
     var dither by mutableStateOf(false)
     var fit by mutableStateOf("cover")
+
+    /** Snap to grid: shows the grid and centre lines, snaps drags to guides and nudges by [GRID_STEP]. */
+    var snapGrid by mutableStateOf(true)
 
     /** Names typed by the user in the Layers sheet. Shown only in the app; the file keeps no layer names. */
     var layerAliases by mutableStateOf<Map<String, String>>(emptyMap())
@@ -502,6 +508,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val list = selected().filter { it.placed && !state.locked.contains(it.id) }
         if (list.isEmpty()) return
         val group = moversOf(state.els, list)
+        val layout = movedLayout(docLayout, group, dx, dy, state.screen.w, state.screen.h)
+        if (!layout.contentEquals(docLayout)) setDoc(layout)
+    }
+
+    /** Moves the selection to the middle of the screen in one step. */
+    fun centerSelected() {
+        val list = selected().filter { it.placed && !state.locked.contains(it.id) }
+        if (list.isEmpty()) return
+        val group = moversOf(state.els, list)
+        if (group.items.isEmpty()) return
+        val b = boundsOf(group.anchors)
+        val dx = Math.round((state.screen.w - b.w) / 2.0).toInt() - b.x
+        val dy = Math.round((state.screen.h - b.h) / 2.0).toInt() - b.y
         val layout = movedLayout(docLayout, group, dx, dy, state.screen.w, state.screen.h)
         if (!layout.contentEquals(docLayout)) setDoc(layout)
     }

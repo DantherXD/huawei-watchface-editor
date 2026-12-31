@@ -8,8 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -28,54 +28,48 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FilterCenterFocus
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -92,26 +86,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.hwface.editor.ui.theme.CardShape
+import androidx.compose.ui.unit.sp
+import com.hwface.editor.ui.theme.AppHandle
+import com.hwface.editor.ui.theme.ExpressiveSpring
 import com.hwface.editor.ui.theme.PillShape
+import com.hwface.editor.ui.theme.SheetCloseTween
+import com.hwface.editor.ui.theme.SheetOpenSpring
 import com.hwface.editor.ui.theme.SheetShape
 import com.hwface.editor.ui.theme.expressivePress
+import com.hwface.editor.ui.theme.staggerItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class SheetKind { Layers, Add, Inspector }
@@ -145,6 +145,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
     val scope = rememberCoroutineScope()
     val st = vm.state
     var sheet by remember { mutableStateOf<SheetKind?>(null) }
+    var multi by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
     var replaceIndex by remember { mutableStateOf(-1) }
@@ -231,6 +232,14 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
         if (sheet != null) sheet = null else requestBack()
     }
 
+    val panelOpen = sheet != null
+    val panel by animateFloatAsState(
+        targetValue = if (panelOpen) 1f else 0f,
+        animationSpec = if (panelOpen) SheetOpenSpring else SheetCloseTween,
+        label = "panel",
+    )
+    val shrinkPx = with(LocalDensity.current) { 16.dp.toPx() }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -243,10 +252,21 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
             onRename = { showRename = true },
             onExport = { startExport() },
         )
-        Column(Modifier.fillMaxWidth().weight(1f)) {
-            Column(Modifier.fillMaxWidth().weight(1f)) {
+        SizeRow(vm)
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val sheetHeight = minOf(444.dp, maxHeight)
+            // The face and the two bars below it. When a sheet opens they shrink and slide up.
+            Column(
+                Modifier.fillMaxSize().graphicsLayer {
+                    val s = 1f - 0.54f * panel
+                    scaleX = s
+                    scaleY = s
+                    translationY = -shrinkPx * panel
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                },
+            ) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    FaceCanvas(vm, Modifier.fillMaxSize(), control, refitKey = (sheet ?: sheetShown) != null)
+                    FaceCanvas(vm, Modifier.fillMaxSize(), control)
                     if (st.open && st.els.none { it.kind != "widget" && it.name != "Background" }) {
                         Surface(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
@@ -268,70 +288,40 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                         )
                     }
                 }
-                val playSource = remember { MutableInteractionSource() }
-                val zoomOutSource = remember { MutableInteractionSource() }
-                val zoomFitSource = remember { MutableInteractionSource() }
-                val zoomInSource = remember { MutableInteractionSource() }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onPreview, enabled = st.open, interactionSource = playSource,
-                        modifier = Modifier.size(48.dp).expressivePress(playSource, st.open),
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Full-screen preview")
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Surface(shape = PillShape, color = MaterialTheme.colorScheme.surface) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { control.zoomBy(0.8f) }, interactionSource = zoomOutSource,
-                                modifier = Modifier.size(48.dp).expressivePress(zoomOutSource),
-                            ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Zoom out")
-                            }
-                            Box(
-                                Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp)
-                                    .clickable(
-                                        interactionSource = zoomFitSource,
-                                        indication = LocalIndication.current,
-                                        onClickLabel = "Fit to screen",
-                                    ) { control.fit() }
-                                    .expressivePress(zoomFitSource, pressedScale = 0.9f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("${(control.zoom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
-                            }
-                            IconButton(
-                                onClick = { control.zoomBy(1.25f) }, interactionSource = zoomInSource,
-                                modifier = Modifier.size(48.dp).expressivePress(zoomInSource),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Zoom in")
-                            }
-                        }
-                    }
-                }
-                if (st.selection.isEmpty()) Spacer(Modifier.height(8.dp))
                 AnimatedVisibility(
                     visible = st.selection.isNotEmpty(),
                     enter = expandVertically(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Bottom) + fadeIn(tween(160)),
                     exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom) + fadeOut(tween(120)),
                 ) {
-                    SelectionToolbar(vm)
+                    SelectedLayerBar(vm)
                 }
+                ActionRow(vm, control, onPreview)
             }
+
+            // Scrim: tap the face area to close the sheet.
+            if (panelOpen) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = "Close panel",
+                        ) { sheet = null },
+                )
+            }
+
             LaunchedEffect(sheet) {
                 if (sheet != null) sheetShown = sheet
                 else if (sheetShown != null) {
-                    delay(160)
+                    delay(320)
                     sheetShown = null
                 }
             }
             val current = sheet ?: sheetShown
             val sheetProgress by animateFloatAsState(
                 targetValue = if (sheet != null) 1f else 0f,
-                animationSpec = if (sheet != null) spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow) else tween(150),
+                animationSpec = if (sheet != null) SheetOpenSpring else SheetCloseTween,
                 label = "sheetProgress",
             )
             val sheetRest by animateFloatAsState(
@@ -339,78 +329,72 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
                 animationSpec = if (sheetDragging) snap() else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
                 label = "sheetRest",
             )
-            if (current == null) {
-                EditorBottomBar(onSelect = { sheet = it })
-            } else {
-                Surface(
+            if (current != null) {
+                SheetPanel(
+                    kind = current,
+                    opening = panelOpen,
+                    height = sheetHeight,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .weight(1.05f)
+                        .height(sheetHeight)
                         .graphicsLayer {
-                            translationY = (1f - sheetProgress) * size.height * 0.4f + sheetRest
+                            translationY = (1f - sheetProgress) * size.height + sheetRest
                             alpha = sheetProgress.coerceIn(0f, 1f)
                         },
-                    shape = SheetShape,
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .pointerInput(current) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            sheetDragging = true
-                                            sheetDrag = 0f
-                                        },
-                                        onVerticalDrag = { change, amount ->
-                                            change.consume()
-                                            sheetDrag = (sheetDrag + amount).coerceAtLeast(0f)
-                                        },
-                                        onDragEnd = {
-                                            sheetDragging = false
-                                            if (sheetDrag > closeDrag) sheet = null
-                                        },
-                                        onDragCancel = { sheetDragging = false },
-                                    )
-                                }
-                                .clickable { sheet = null }
-                                .semantics { contentDescription = "Close panel" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.outline),
-                            )
-                        }
-                        AnimatedContent(
-                            targetState = current,
-                            modifier = Modifier.weight(1f, fill = false),
-                            transitionSpec = {
-                                (fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it / 20 }) togetherWith
-                                    (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 24 })
+                    onClose = { sheet = null },
+                    handleModifier = Modifier.pointerInput(current) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                sheetDragging = true
+                                sheetDrag = 0f
                             },
-                            label = "sheetContent",
-                        ) { kind ->
-                            when (kind) {
-                                SheetKind.Layers -> LayersContent(vm)
-                                SheetKind.Add -> AddContent(
-                                    vm,
-                                    onPickPicture = { addPictureLauncher.launch(arrayOf("image/*")) },
-                                    onDone = { sheet = null },
-                                )
-                                SheetKind.Inspector -> InspectorContent(
-                                    vm,
-                                    onReplaceImage = { index -> replaceIndex = index; replaceLauncher.launch(arrayOf("image/*")) },
-                                    onPickFont = { family -> pendingFontFamily = family; fontLauncher.launch(arrayOf("*/*")) },
-                                )
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                sheetDrag = (sheetDrag + amount).coerceAtLeast(0f)
+                            },
+                            onDragEnd = {
+                                sheetDragging = false
+                                if (sheetDrag > closeDrag) sheet = null
+                            },
+                            onDragCancel = { sheetDragging = false },
+                        )
+                    },
+                    action = if (current == SheetKind.Layers) {
+                        {
+                            val on = multi
+                            Surface(
+                                onClick = { multi = !on },
+                                shape = if (on) RoundedCornerShape(14.dp) else PillShape,
+                                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.height(44.dp),
+                            ) {
+                                Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                    Text("Multi-select", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
-                    }
-                }
+                    } else null,
+                    content = { kind ->
+                        when (kind) {
+                            SheetKind.Layers -> LayersContent(vm, multi)
+                            SheetKind.Add -> AddContent(
+                                vm,
+                                onPickPicture = { addPictureLauncher.launch(arrayOf("image/*")) },
+                                onDone = { sheet = null },
+                            )
+                            SheetKind.Inspector -> InspectorContent(
+                                vm,
+                                onReplaceImage = { index -> replaceIndex = index; replaceLauncher.launch(arrayOf("image/*")) },
+                                onPickFont = { family -> pendingFontFamily = family; fontLauncher.launch(arrayOf("*/*")) },
+                            )
+                        }
+                    },
+                )
             }
         }
+        BottomNav(active = sheet, onSelect = { kind -> sheet = if (sheet == kind) null else kind })
     }
 
     if (showRename) {
@@ -447,20 +431,30 @@ private fun EditorTopBar(
     val st = vm.state
     val aodEnabled = st.screen.aod != null || vm.hasAod()
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val backSource = remember { MutableInteractionSource() }
-        IconButton(onClick = onBack, interactionSource = backSource, modifier = Modifier.size(48.dp).expressivePress(backSource)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        Surface(
+            onClick = onBack,
+            interactionSource = backSource,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(48.dp).expressivePress(backSource),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(24.dp))
+            }
         }
         Column(
-            Modifier.weight(1f).clickable(onClick = onRename).padding(horizontal = 4.dp, vertical = 6.dp),
+            Modifier.weight(1f).clickable(onClick = onRename).padding(start = 4.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    vm.state.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    st.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (st.dirty) {
@@ -472,32 +466,16 @@ private fun EditorTopBar(
                 }
             }
             Text(
-                if (st.aod) "Always-on display" else st.screen.name,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                if (st.aod) "Always-on display \u00b7 ${st.screen.name}" else st.screen.name,
+                style = MaterialTheme.typography.bodySmall, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (aodEnabled) {
-            ModeSwitchButton(aod = st.aod, enabled = st.open, onToggle = { vm.setMode(!st.aod) })
-        }
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        val undoSource = remember { MutableInteractionSource() }
-        val redoSource = remember { MutableInteractionSource() }
-        IconButton(
-            onClick = { vm.undo() }, enabled = st.canUndo, interactionSource = undoSource,
-            modifier = Modifier.size(48.dp).expressivePress(undoSource, st.canUndo),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (st.canUndo) MaterialTheme.colorScheme.onSurface else muted)
-        }
-        IconButton(
-            onClick = { vm.redo() }, enabled = st.canRedo, interactionSource = redoSource,
-            modifier = Modifier.size(48.dp).expressivePress(redoSource, st.canRedo),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (st.canRedo) MaterialTheme.colorScheme.onSurface else muted)
-        }
-        Spacer(Modifier.width(2.dp))
         ExportSplitButton(
             enabled = st.open,
+            aod = st.aod,
+            aodEnabled = aodEnabled,
+            onToggleMode = { vm.setMode(!st.aod) },
             blankPreview = vm.blankPreview,
             onToggleBlank = { vm.blankPreview = !vm.blankPreview },
             onExport = onExport,
@@ -505,58 +483,13 @@ private fun EditorTopBar(
     }
 }
 
-/** One button switch for Normal / AOD, with a sliding thumb, in the title bar. */
-@Composable
-private fun ModeSwitchButton(aod: Boolean, enabled: Boolean, onToggle: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val track by animateColorAsState(
-        targetValue = if (aod) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        animationSpec = tween(220), label = "modeTrack",
-    )
-    val thumb by animateColorAsState(
-        targetValue = if (aod) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(220), label = "modeThumb",
-    )
-    val thumbPos by animateFloatAsState(
-        targetValue = if (aod) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "modeThumbPos",
-    )
-    val travel = with(LocalDensity.current) { 16.dp.toPx() }
-    Box(
-        Modifier
-            .size(width = 48.dp, height = 48.dp)
-            .clip(PillShape)
-            .clickable(
-                interactionSource = source,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Switch,
-                onClick = onToggle,
-            )
-            .expressivePress(source, enabled)
-            .semantics {
-                contentDescription = if (aod) "Always-on display. Switch to the normal screen" else "Normal screen. Switch to always-on display"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(width = 40.dp, height = 24.dp).clip(PillShape).background(track).padding(3.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                Modifier.size(18.dp)
-                    .graphicsLayer { translationX = thumbPos * travel }
-                    .clip(CircleShape).background(thumb),
-            )
-        }
-    }
-}
-
-/** Export button with an arrow on the right that opens the export options. */
+/** Export button with an arrow on the right that opens the export options, the Normal/AOD switch and the blank preview switch. */
 @Composable
 private fun ExportSplitButton(
     enabled: Boolean,
+    aod: Boolean,
+    aodEnabled: Boolean,
+    onToggleMode: () -> Unit,
     blankPreview: Boolean,
     onToggleBlank: () -> Unit,
     onExport: () -> Unit,
@@ -564,40 +497,32 @@ private fun ExportSplitButton(
     var menu by remember { mutableStateOf(false) }
     val mainSource = remember { MutableInteractionSource() }
     val arrowSource = remember { MutableInteractionSource() }
-    val arrowTurn by animateFloatAsState(
-        targetValue = if (menu) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "exportArrow",
-    )
     Box {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 onClick = onExport,
                 enabled = enabled,
                 interactionSource = mainSource,
-                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.height(48.dp).expressivePress(mainSource, enabled, pressedScale = 0.96f),
+                modifier = Modifier.height(44.dp).expressivePress(mainSource, enabled, pressedScale = 0.96f),
             ) {
-                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Export", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Box(Modifier.padding(start = 20.dp, end = 18.dp), contentAlignment = Alignment.Center) {
+                    Text("Export", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Surface(
                 onClick = { menu = true },
                 enabled = enabled,
                 interactionSource = arrowSource,
-                shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(width = 44.dp, height = 48.dp).expressivePress(arrowSource, enabled, pressedScale = 0.92f),
+                modifier = Modifier.size(width = 44.dp, height = 44.dp).expressivePress(arrowSource, enabled, pressedScale = 0.92f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.KeyboardArrowDown, contentDescription = "Export options",
-                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = arrowTurn },
-                    )
+                    Icon(Icons.Default.MoreVert, contentDescription = "More export options", modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -607,6 +532,13 @@ private fun ExportSplitButton(
                 leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                 onClick = { menu = false; onExport() },
             )
+            if (aodEnabled) {
+                DropdownMenuItem(
+                    text = { Text(if (aod) "Normal screen" else "Always-on display (AOD)") },
+                    leadingIcon = { Icon(if (aod) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, contentDescription = null) },
+                    onClick = { onToggleMode() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Blank preview in watch list") },
                 leadingIcon = {
@@ -621,141 +553,328 @@ private fun ExportSplitButton(
     }
 }
 
+/** Screen size and the Snap to grid switch. */
 @Composable
-private fun SelectionToolbar(vm: EditorViewModel) {
+private fun SizeRow(vm: EditorViewModel) {
+    val st = vm.state
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            "${st.screen.w} \u00d7 ${st.screen.h}",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val on = vm.snapGrid
+        val source = remember { MutableInteractionSource() }
+        Surface(
+            onClick = { vm.snapGrid = !on },
+            interactionSource = source,
+            shape = if (on) RoundedCornerShape(14.dp) else PillShape,
+            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.height(44.dp).expressivePress(source, pressedScale = 0.95f)
+                .semantics { contentDescription = if (on) "Snap to grid on" else "Snap to grid off" },
+        ) {
+            Row(
+                Modifier.padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Snap to grid", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedLayerBar(vm: EditorViewModel) {
     val st = vm.state
     val sel = vm.selected()
-    val single = sel.singleOrNull()
-    var showMove by remember { mutableStateOf(false) }
-    val title = single?.let { vm.layerName(it) } ?: "${sel.size} layers"
+    if (sel.isEmpty()) return
+    val step = if (vm.snapGrid) GRID_STEP else 1
     val anyUnlocked = sel.any { !st.locked.contains(it.id) }
-    val anyHidden = sel.any { st.hidden.contains(it.id) }
-    val allLocked = sel.isNotEmpty() && sel.all { st.locked.contains(it.id) }
     val canDuplicate = sel.any { it.placed && it.kind != "widget" && it.kind != "other" && !st.locked.contains(it.id) }
-    val canHide = sel.any { it.kind != "widget" }
     val canDelete = sel.any { it.kind != "widget" && it.kind != "other" && !st.locked.contains(it.id) }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = CardShape,
-        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Nudge left", enabled = anyUnlocked) { vm.nudge(-step, 0) }
+            BarButton(Icons.Default.KeyboardArrowUp, "Nudge up", enabled = anyUnlocked) { vm.nudge(0, -step) }
+            BarButton(Icons.Default.KeyboardArrowDown, "Nudge down", enabled = anyUnlocked) { vm.nudge(0, step) }
+            BarButton(Icons.Default.KeyboardArrowRight, "Nudge right", enabled = anyUnlocked) { vm.nudge(step, 0) }
+            BarButton(
+                Icons.Default.FilterCenterFocus, "Center on face", enabled = anyUnlocked,
+                highlighted = true, width = 48, height = 44, radius = 16,
+            ) { vm.centerSelected() }
+            BarButton(Icons.Default.ContentCopy, "Duplicate layer", enabled = canDuplicate) { vm.duplicateSelected() }
+            BarButton(
+                Icons.Default.Delete, "Delete layer", enabled = canDelete,
+                background = MaterialTheme.colorScheme.errorContainer,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            ) { vm.removeSelected() }
+        }
+    }
+}
+
+@Composable
+private fun BarButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    highlighted: Boolean = false,
+    width: Int = 44,
+    height: Int = 44,
+    radius: Int = 22,
+    background: Color = Color.Transparent,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val fill = when {
+        !enabled -> background.copy(alpha = 0.35f)
+        highlighted -> MaterialTheme.colorScheme.primaryContainer
+        else -> background
+    }
+    val ink = when {
+        !enabled -> tint.copy(alpha = 0.35f)
+        highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> tint
+    }
+    Box(
+        Modifier
+            .size(width = width.dp, height = height.dp)
+            .clip(RoundedCornerShape(radius.dp))
+            .background(fill)
+            .clickable(
+                interactionSource = source, indication = LocalIndication.current,
+                enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick,
+            )
+            .expressivePress(source, enabled, pressedScale = 0.9f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun ActionRow(vm: EditorViewModel, control: CanvasControl, onPreview: () -> Unit) {
+    val st = vm.state
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val isFit = abs(control.zoom - control.fitZoom) < 0.005f
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            ActionButton(
+                Icons.AutoMirrored.Filled.Undo, "Undo", 48, 48,
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                enabled = st.canUndo, tint = if (st.canUndo) MaterialTheme.colorScheme.onSurface else muted,
+            ) { vm.undo() }
+            ActionButton(
+                Icons.AutoMirrored.Filled.Redo, "Redo", 48, 48,
+                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                enabled = st.canRedo, tint = if (st.canRedo) MaterialTheme.colorScheme.onSurface else muted,
+            ) { vm.redo() }
+        }
+        val playSource = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onPreview,
+            enabled = st.open,
+            interactionSource = playSource,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+            modifier = Modifier.size(width = 64.dp, height = 48.dp).expressivePress(playSource, st.open, pressedScale = 0.92f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Play preview", modifier = Modifier.size(22.dp))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionButton(
+                null, "Zoom out", 44, 48,
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                text = "\u2212", labelSize = 22,
+            ) { control.zoomBy(0.8f) }
+            ActionButton(
+                null, "Fit to screen", 48, 48,
+                shape = RoundedCornerShape(8.dp),
+                text = if (isFit) "Fit" else "${(control.zoom * 100).roundToInt()}%",
+                labelSize = if (isFit) 14 else 12, labelBold = true,
+            ) { control.fit() }
+            ActionButton(
+                null, "Zoom in", 44, 48,
+                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                text = "+", labelSize = 22,
+            ) { control.zoomBy(1.25f) }
+        }
+    }
+}
+
+@Composable
+private fun ActionButton(
+    icon: ImageVector?,
+    label: String,
+    width: Int,
+    height: Int,
+    shape: RoundedCornerShape,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    text: String? = null,
+    labelSize: Int = 14,
+    labelBold: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = source,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = tint,
+        modifier = Modifier.size(width = width.dp, height = height.dp).expressivePress(source, enabled, pressedScale = 0.93f),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            } else {
                 Text(
-                    title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    text ?: label, fontSize = labelSize.sp,
+                    fontWeight = if (labelBold) FontWeight.Bold else FontWeight.Normal,
+                    color = tint, maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = label },
                 )
-                Spacer(Modifier.width(8.dp))
-                Text("selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ToolAction(Icons.Default.OpenWith, "Move", enabled = anyUnlocked, active = showMove) { showMove = !showMove }
-                ToolAction(Icons.Default.ContentCopy, "Duplicate", enabled = canDuplicate) { vm.duplicateSelected() }
-                ToolAction(if (allLocked) Icons.Default.Lock else Icons.Default.LockOpen, "Lock", enabled = sel.isNotEmpty(), active = allLocked) {
-                    if (single != null) {
-                        vm.toggleLock(single.id)
-                    } else {
-                        sel.forEach { e -> if (st.locked.contains(e.id) == allLocked) vm.toggleLock(e.id) }
-                    }
-                }
-                ToolAction(if (anyHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Hide", enabled = canHide, active = anyHidden) {
-                    if (single != null) {
-                        vm.toggleHidden(single.id)
-                    } else {
-                        val allHidden = sel.filter { it.kind != "widget" }.all { st.hidden.contains(it.id) }
-                        sel.filter { it.kind != "widget" }.forEach { e -> if (st.hidden.contains(e.id) == allHidden) vm.toggleHidden(e.id) }
-                    }
-                }
-                ToolAction(Icons.Default.Delete, "Delete", enabled = canDelete) { vm.removeSelected() }
-            }
-            AnimatedVisibility(
-                visible = showMove,
-                enter = expandVertically(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
-                exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-                    NudgeButton(Icons.Default.KeyboardArrowLeft, "Left") { vm.nudge(-1, 0) }
-                    NudgeButton(Icons.Default.KeyboardArrowUp, "Up") { vm.nudge(0, -1) }
-                    NudgeButton(Icons.Default.KeyboardArrowDown, "Down") { vm.nudge(0, 1) }
-                    NudgeButton(Icons.Default.KeyboardArrowRight, "Right") { vm.nudge(1, 0) }
-                    Text(
-                        "1 px steps. Drag on the canvas to move freely.",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterVertically).padding(start = 8.dp),
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.ToolAction(icon: ImageVector, label: String, enabled: Boolean, active: Boolean = false, onClick: () -> Unit) {
-    val tint by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-            active -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(200), label = "toolTint",
-    )
+private fun SheetPanel(
+    kind: SheetKind,
+    opening: Boolean,
+    height: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
+    handleModifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable (SheetKind) -> Unit,
+) {
+    val title = when (kind) {
+        SheetKind.Layers -> "Layers"
+        SheetKind.Add -> "Add element"
+        SheetKind.Inspector -> "Properties"
+    }
+    Surface(modifier = modifier, shape = SheetShape, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .then(handleModifier)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = "Close panel",
+                        onClick = onClose,
+                    )
+                    .semantics { contentDescription = "Close panel" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 32.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(AppHandle))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp).padding(bottom = 10.dp).staggerItem(0, opening),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    title, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                action?.invoke()
+                val closeSource = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(interactionSource = closeSource, indication = LocalIndication.current, role = Role.Button, onClick = onClose)
+                        .expressivePress(closeSource, pressedScale = 0.9f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(22.dp))
+                }
+            }
+            AnimatedContent(
+                targetState = kind,
+                modifier = Modifier.weight(1f).staggerItem(1, opening),
+                transitionSpec = {
+                    (fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it / 20 }) togetherWith
+                        (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 24 })
+                },
+                label = "sheetContent",
+            ) { k -> content(k) }
+        }
+    }
+}
+
+@Composable
+private fun BottomNav(active: SheetKind?, onSelect: (SheetKind) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavItem(Icons.Default.Layers, "Layers", active == SheetKind.Layers) { onSelect(SheetKind.Layers) }
+            NavItem(Icons.Default.Add, "Add", active == SheetKind.Add) { onSelect(SheetKind.Add) }
+            NavItem(Icons.Default.Tune, "Properties", active == SheetKind.Inspector) { onSelect(SheetKind.Inspector) }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.NavItem(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
+    val pillWidth by animateDpAsState(
+        targetValue = if (active) 64.dp else 32.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "navPill",
+    )
     Column(
         Modifier
             .weight(1f)
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(
-                interactionSource = source, indication = LocalIndication.current,
-                enabled = enabled, role = Role.Button, onClick = onClick,
-            )
-            .expressivePress(source, enabled)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
-    }
-}
-
-@Composable
-private fun NudgeButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    IconButton(onClick = onClick, interactionSource = source, modifier = Modifier.size(48.dp).expressivePress(source)) {
-        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun EditorBottomBar(onSelect: (SheetKind) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BottomItem(Icons.Default.Layers, "Layers") { onSelect(SheetKind.Layers) }
-            BottomItem(Icons.Default.Add, "Add") { onSelect(SheetKind.Add) }
-            BottomItem(Icons.Default.Tune, "Properties") { onSelect(SheetKind.Inspector) }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.BottomItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
-            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .expressivePress(source, pressedScale = 0.96f)
-            .padding(vertical = 8.dp),
+            .fillMaxHeight()
+            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Tab, onClick = onClick)
+            .expressivePress(source, pressedScale = 0.94f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Box(
+            Modifier
+                .size(width = pillWidth, height = 32.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Foreground for the adaptive icon, made from icon.svg.
+  The artwork is scaled to 0.9 around its centre, and the pen badge is moved in and made smaller,
+  so that the whole drawing stays inside the 66 dp safe circle of the 108 dp icon.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:pivotX="512"
+        android:pivotY="512">
+        <!-- rim -->
+        <path android:pathData="M184,512 a328,328 0 1,0 656,0 a328,328 0 1,0 -656,0 z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="0"
+                    android:startY="0"
+                    android:endX="1024"
+                    android:endY="1024"
+                    android:startColor="#2E5089"
+                    android:endColor="#1B2F57" />
+            </aapt:attr>
+        </path>
+        <!-- face -->
+        <path
+            android:pathData="M232,512 a280,280 0 1,0 560,0 a280,280 0 1,0 -560,0 z"
+            android:fillColor="#0F1D3D" />
+        <!-- grid, clipped to the face -->
+        <group>
+            <clip-path android:pathData="M232,512 a280,280 0 1,0 560,0 a280,280 0 1,0 -560,0 z" />
+            <path
+                android:pathData="M272,232V792M232,272H792M392,232V792M232,392H792M512,232V792M232,512H792M632,232V792M232,632H792M752,232V792M232,752H792"
+                android:strokeColor="#5FB4FF"
+                android:strokeAlpha="0.38"
+                android:strokeWidth="4" />
+            <path
+                android:pathData="M332,232V792M232,332H792M452,232V792M232,452H792M572,232V792M232,572H792M692,232V792M232,692H792"
+                android:strokeColor="#5FB4FF"
+                android:strokeAlpha="0.24"
+                android:strokeWidth="2.5" />
+            <path
+                android:pathData="M422,512 a90,90 0 1,0 180,0 a90,90 0 1,0 -180,0 z M332,512 a180,180 0 1,0 360,0 a180,180 0 1,0 -360,0 z"
+                android:strokeColor="#5FB4FF"
+                android:strokeAlpha="0.25"
+                android:strokeWidth="1.5" />
+        </group>
+        <!-- ticks -->
+        <group>
+            <path
+                android:pathData="M512,260L512,298M764,512L726,512M512,764L512,726M260,512L298,512"
+                android:strokeColor="#22D3FF"
+                android:strokeLineCap="round"
+                android:strokeWidth="16" />
+            <path
+                android:pathData="M638,293.8L627,312.8M730.2,386L711.2,397M730.2,638L711.2,627M638,730.2L627,711.2M386,730.2L397,711.2M293.8,638L312.8,627M293.8,386L312.8,397M386,293.8L397,312.8"
+                android:strokeColor="#7FA8E8"
+                android:strokeLineCap="round"
+                android:strokeWidth="12" />
+        </group>
+        <!-- hands -->
+        <path
+            android:pathData="M512,512L396,437"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="28" />
+        <path
+            android:pathData="M512,512L676,378"
+            android:strokeLineCap="round"
+            android:strokeWidth="22">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="512"
+                    android:startY="512"
+                    android:endX="676"
+                    android:endY="378"
+                    android:startColor="#0A84FF"
+                    android:endColor="#22E1FF" />
+            </aapt:attr>
+        </path>
+        <!-- hub -->
+        <path
+            android:pathData="M488,512 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0 z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M501,512 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 z"
+            android:fillColor="#0A84FF" />
+        <!-- pen badge, moved from (746,750) to (700,700) and scaled down -->
+        <path
+            android:pathData="M620,700 a80,80 0 1,0 160,0 a80,80 0 1,0 -160,0 z"
+            android:fillColor="#0C1532" />
+        <path android:pathData="M634,700 a66,66 0 1,0 132,0 a66,66 0 1,0 -132,0 z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="634"
+                    android:startY="634"
+                    android:endX="766"
+                    android:endY="766"
+                    android:startColor="#22D3FF"
+                    android:endColor="#0A72F5" />
+            </aapt:attr>
+        </path>
+        <group
+            android:translateX="-46"
+            android:translateY="-50"
+            android:pivotX="746"
+            android:pivotY="750"
+            android:rotation="45"
+            android:scaleX="0.714"
+            android:scaleY="0.714">
+            <path
+                android:pathData="M-20,-38H20V34L3,64Q0,69 -3,64L-20,34Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M-20,-48V-56Q-20,-68 -8,-68H8Q20,-68 20,-56V-48Z"
+                android:fillColor="#FFFFFF" />
+        </group>
+    </group>
+</vector>

@@ -2,11 +2,13 @@ package com.hwface.editor.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,10 +80,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hwface.editor.core.Element
 import com.hwface.editor.core.FONTS
 import com.hwface.editor.core.FONT_SETS
@@ -105,6 +109,8 @@ import com.hwface.editor.render.parseColor
 import com.hwface.editor.render.pictureToBitmap
 import com.hwface.editor.ui.theme.CardShape
 import com.hwface.editor.ui.theme.PillShape
+import com.hwface.editor.ui.theme.TileShape
+import com.hwface.editor.ui.theme.expressivePress
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -137,6 +143,41 @@ fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
             ) {
                 Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                     Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
+    }
+}
+
+/** Connected segments with 2 dp gaps, as in the mockup: the active one is a light pill, the others join into a bar. */
+@Composable
+fun Segmented(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    fontSize: Int = 13,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            val shape = when {
+                on || options.size == 1 -> RoundedCornerShape(22.dp)
+                i == 0 -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+                i == options.lastIndex -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp)
+                else -> RoundedCornerShape(8.dp)
+            }
+            val source = remember { MutableInteractionSource() }
+            Surface(
+                onClick = { onSelect(i) },
+                interactionSource = source,
+                shape = shape,
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).height(44.dp).expressivePress(source, pressedScale = 0.95f),
+            ) {
+                Box(Modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    Text(label, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -339,7 +380,7 @@ private fun LayerThumb(vm: EditorViewModel, e: Element) {
         else -> null
     }
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         if (im != null && im.w > 0 && im.h > 1) {
@@ -355,8 +396,7 @@ private fun LayerThumb(vm: EditorViewModel, e: Element) {
 }
 
 @Composable
-fun LayersContent(vm: EditorViewModel) {
-    var multi by remember { mutableStateOf(false) }
+fun LayersContent(vm: EditorViewModel, multi: Boolean) {
     var renameId by remember { mutableStateOf<String?>(null) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
@@ -369,59 +409,49 @@ fun LayersContent(vm: EditorViewModel) {
         visible.filter { it.parent == e.id }.reversed().forEach { rows.add(it) }
     }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (vm.state.aod) "AOD layers" else "Layers", style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
-            )
-            Surface(
-                onClick = { multi = !multi },
-                shape = PillShape,
-                color = if (multi) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (multi) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    Text("Multi-select", style = MaterialTheme.typography.labelLarge, fontWeight = if (multi) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text("Top layer first \u00b7 tap a name to rename", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Top layer first \u00b7 tap a name to rename", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         if (rows.isEmpty()) {
             Note("Nothing here yet. Use Add to put a layer on the face.")
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                rows.forEach { e ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                rows.forEachIndexed { rowIndex, e ->
                     val selected = vm.state.selection.contains(e.id)
                     val hidden = vm.state.hidden.contains(e.id)
                     val locked = vm.state.locked.contains(e.id)
                     val reorderable = vm.canReorder(e)
                     val canDrag = reorderable && !multi && rows.count { vm.canReorder(it) && it.path[0] == e.path[0] } > 1
                     val nameColor = when {
-                        hidden -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        hidden -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                         selected -> MaterialTheme.colorScheme.onPrimaryContainer
                         else -> MaterialTheme.colorScheme.onSurface
                     }
-                    val subColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val subColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     val detail = layerDetail(e) + (if (locked) " \u00b7 locked" else "") + (if (hidden) " \u00b7 hidden" else "")
+                    val rowShape = when {
+                        selected -> RoundedCornerShape(24.dp)
+                        rows.size == 1 -> RoundedCornerShape(20.dp)
+                        rowIndex == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                        rowIndex == rows.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                        else -> RoundedCornerShape(6.dp)
+                    }
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 64.dp)
+                            .height(68.dp)
                             .alpha(if (draggingId == e.id) 0.55f else 1f)
-                            .clip(CardShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clip(rowShape)
+                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { vm.select(e.id, toggle = multi) }
-                            .padding(start = if (e.parent != null) 32.dp else 2.dp),
+                            .padding(start = if (e.parent != null) 32.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(44.dp)
+                                .size(36.dp)
                                 .then(
                                     if (canDrag) Modifier.pointerInput(e.id, rows.map { it.id }) {
                                         detectDragGestures(
@@ -450,20 +480,20 @@ fun LayersContent(vm: EditorViewModel) {
                                 Icons.Default.DragHandle,
                                 contentDescription = if (canDrag) "Drag to reorder" else null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canDrag) 0.9f else 0.25f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                         LayerThumb(vm, e)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(8.dp))
                         Column(
                             Modifier
                                 .weight(1f)
                                 .then(if (!multi) Modifier.clickable { renameId = e.id } else Modifier)
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                         ) {
-                            Text(vm.layerName(e), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = nameColor)
-                            Spacer(Modifier.height(1.dp))
-                            Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = subColor)
+                            Text(vm.layerName(e), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = nameColor)
+                            Spacer(Modifier.height(2.dp))
+                            Text(detail, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = subColor)
                         }
                         if (e.kind != "widget") {
                             val visTint = when {
@@ -471,24 +501,38 @@ fun LayersContent(vm: EditorViewModel) {
                                 hidden -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
-                            IconButton(onClick = { vm.toggleHidden(e.id) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { vm.toggleHidden(e.id) }, modifier = Modifier.size(44.dp)) {
                                 Icon(
                                     if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = if (hidden) "Show in editor" else "Hide in editor only",
-                                    tint = visTint,
+                                    tint = visTint.copy(alpha = if (hidden) 0.55f else 1f),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }
                         val lockTint = when {
                             selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                            locked -> MaterialTheme.colorScheme.primary
+                            locked -> MaterialTheme.colorScheme.onTertiaryContainer
                             else -> MaterialTheme.colorScheme.onSurface
                         }
-                        IconButton(onClick = { vm.toggleLock(e.id) }, modifier = Modifier.size(48.dp)) {
+                        val lockSource = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(if (locked) 14.dp else 22.dp))
+                                .background(if (locked) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent)
+                                .clickable(
+                                    interactionSource = lockSource, indication = LocalIndication.current,
+                                    role = Role.Button, onClick = { vm.toggleLock(e.id) },
+                                )
+                                .expressivePress(lockSource, pressedScale = 0.9f),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 if (locked) Icons.Default.Lock else Icons.Default.LockOpen,
                                 contentDescription = if (locked) "Unlock on canvas" else "Lock on canvas",
                                 tint = lockTint,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -640,72 +684,47 @@ fun AddContent(vm: EditorViewModel, onPickPicture: () -> Unit, onDone: () -> Uni
     val tiles = remember { ADD_MENU.flatMap { it.second }.map { addTileFor(it) } }
     val tabs = listOf("time" to "Time & date", "health" to "Health", "battery" to "Battery", "images" to "Images")
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
     ) {
-        Text(if (aod) "Add to the AOD" else "Add element", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tabs.forEach { (key, label) ->
-                val on = tab == key
-                Surface(
-                    onClick = { tab = key }, shape = PillShape,
-                    color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                }
-            }
-        }
-        if (tab != "images") {
+        if (aod) {
+            Text("These items are allowed on the always-on screen.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Style", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("band" to "Band font", "font" to "Your font").forEach { (key, label) ->
-                        val on = style == key
-                        Surface(
-                            onClick = { style = key }, shape = PillShape,
-                            color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                            }
-                        }
-                    }
-                }
-            }
         }
-        Spacer(Modifier.height(12.dp))
+        Segmented(tabs.map { it.second }, tabs.indexOfFirst { it.first == tab }, { tab = tabs[it].first }, fontSize = 12)
+        Spacer(Modifier.height(8.dp))
+        if (tab != "images") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Style", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                Segmented(listOf("Band font", "Your font"), if (style == "band") 0 else 1, { style = if (it == 0) "band" else "font" }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Spacer(Modifier.height(2.dp))
+        }
         val shown = tiles.filter { it.category == tab && (it.style == null || it.style == style) && aodAllows(it.entry.item, aod) }
         if (shown.isEmpty()) {
             Note(if (aod) "Nothing here is allowed on the always-on screen." else "Nothing here for this style.")
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shown.chunked(3).forEach { rowItems ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowItems.forEach { tile ->
                             Surface(
                                 onClick = {
                                     if (tile.entry.item is AddItem.Picture) onPickPicture() else vm.addElement(tile.entry.item)
                                     onDone()
                                 },
-                                shape = CardShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = TileShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Column(
-                                    Modifier.heightIn(min = 100.dp).padding(horizontal = 8.dp, vertical = 12.dp),
+                                    Modifier.heightIn(min = 104.dp).padding(horizontal = 8.dp, vertical = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) { TilePreview(tile, pv) }
+                                    Box(Modifier.height(56.dp), contentAlignment = Alignment.Center) { TilePreview(tile, pv) }
                                     Spacer(Modifier.height(6.dp))
-                                    Text(tile.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tile.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -726,8 +745,6 @@ fun InspectorContent(vm: EditorViewModel, onReplaceImage: (Int) -> Unit, onPickF
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
     ) {
-        Text("Properties", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
         if (sel.isEmpty()) OverviewContent(vm, onReplaceImage, onPickFont) else SelectedContent(vm, sel, onReplaceImage, onPickFont)
     }
 }
@@ -736,22 +753,7 @@ fun InspectorContent(vm: EditorViewModel, onReplaceImage: (Int) -> Unit, onPickF
 private fun OverviewContent(vm: EditorViewModel, onReplaceImage: (Int) -> Unit, onPickFont: (String) -> Unit) {
     val st = vm.state
     var tab by remember { mutableStateOf(1) }
-    val tabs = listOf("Background", "Preview data", "Export")
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tabs.forEachIndexed { i, label ->
-            val on = tab == i
-            Surface(
-                onClick = { tab = i }, shape = PillShape,
-                color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-    }
+    Segmented(listOf("Background", "Preview data", "Export"), tab, { tab = it })
     Spacer(Modifier.height(12.dp))
     when (tab) {
         0 -> {
@@ -789,14 +791,12 @@ private fun PreviewDataTab(vm: EditorViewModel, onPickFont: (String) -> Unit) {
         PreviewCard("Date", "${pv.day} ${monthShort(pv)}", Modifier.weight(1f)) { showDate = true }
     }
     Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        WEEK.forEachIndexed { i, day ->
-            val label = day.lowercase().replaceFirstChar { it.uppercase() }
-            WeekdayChip(label, i == weekIndex(pv), Modifier.weight(1f)) {
-                vm.setPreview(vm.state.preview.copy(weekday = day))
-            }
-        }
-    }
+    Segmented(
+        WEEK.map { day -> day.lowercase().replaceFirstChar { c -> c.uppercase() } },
+        weekIndex(pv),
+        { i -> vm.setPreview(vm.state.preview.copy(weekday = WEEK[i])) },
+        fontSize = 12,
+    )
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ValueCard("Battery %", pv.battery, Modifier.weight(1f)) { vm.setPreview(vm.state.preview.copy(battery = it)) }
@@ -840,27 +840,27 @@ private fun PreviewDataTab(vm: EditorViewModel, onPickFont: (String) -> Unit) {
 
 @Composable
 private fun PreviewCard(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.heightIn(min = 76.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.heightIn(min = 76.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun ValueCard(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    Surface(shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(2.dp))
             BasicTextField(
                 value = value,
                 onValueChange = { s -> onChange(s.filter { it.isDigit() }.take(7)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             )
@@ -1125,8 +1125,8 @@ private fun DigitStylePanel(vm: EditorViewModel, family: String, onPickFont: (St
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DropdownField("Font", vm.fontNames.map { it to it }, style.font, { style.font = it; vm.restyle(family) }, Modifier.fillMaxWidth())
         OutlinedButton(onClick = { onPickFont(family) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CardShape) { Text("Load a font file\u2026") }
-        Text("Weight", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceChips(
+        Text("Weight", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Segmented(
             listOf("Light", "Regular", "Bold", "Black"),
             listOf(300, 400, 700, 900).indexOf(style.weight).coerceAtLeast(0),
             { style.weight = listOf(300, 400, 700, 900)[it]; vm.restyle(family) },
@@ -1136,8 +1136,8 @@ private fun DigitStylePanel(vm: EditorViewModel, family: String, onPickFont: (St
             NumberField("W", style.w, { style.w = it.coerceIn(4, max(4, sw / 2)); vm.restyle(family) }, Modifier.weight(1f))
             NumberField("H", style.h, { style.h = it.coerceIn(4, max(4, sh / 2)); vm.restyle(family) }, Modifier.weight(1f))
         }
-        Text("Shadow", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceChips(
+        Text("Shadow", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Segmented(
             listOf("None", "Soft", "Hard"),
             listOf("none", "soft", "hard").indexOf(style.shadow).coerceAtLeast(0),
             { style.shadow = listOf("none", "soft", "hard")[it]; vm.restyle(family) },
