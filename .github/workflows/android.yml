@@ -22,31 +22,39 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Check signing secrets
+      - name: Prepare signing key
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          missing=0
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error title=Missing secret::$name is not set. Add it in Settings > Secrets and variables > Actions."
-              missing=1
-            fi
-          done
-          exit $missing
-      - name: Decode keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          store="$RUNNER_TEMP/release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$store"
+            echo "kind=secret" >> "$GITHUB_OUTPUT"
+            echo "alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "store_password=$KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "Use the signing key from the repository secrets."
+          else
+            password="testkey-$(head -c 18 /dev/urandom | base64 | tr -d '+/=')"
+            keytool -genkeypair -keystore "$store" -storepass "$password" -keypass "$password" \
+              -alias testkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Watchface Editor Test Key"
+            echo "kind=test" >> "$GITHUB_OUTPUT"
+            echo "alias=testkey" >> "$GITHUB_OUTPUT"
+            echo "store_password=$password" >> "$GITHUB_OUTPUT"
+            echo "key_password=$password" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Test signing key::The four signing secrets are not set. This APK is signed with a test key made for this run. Do not publish it as an update."
+          fi
       - name: Build signed release APK
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          KEY_ALIAS: ${{ steps.signing.outputs.alias }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew assembleRelease --no-daemon --console=plain
@@ -67,14 +75,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v1.0.${{ github.run_number }}
+          SIGNING_KIND: ${{ steps.signing.outputs.kind }}
         run: |
           asset="$RUNNER_TEMP/hwface-editor-$TAG.apk"
           cp app/build/outputs/apk/release/app-release.apk "$asset"
+          notes="Signed release APK built from commit $GITHUB_SHA."
+          if [ "$SIGNING_KIND" = "test" ]; then
+            notes="$notes Warning: signed with a temporary test key, not the release key. Use it for testing only. It cannot update an install signed with the release key."
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" "$asset#hwface-editor-$TAG.apk" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Watchface Editor $TAG" \
-              --notes "Signed release APK built from commit $GITHUB_SHA."
+              --notes "$notes"
           fi
