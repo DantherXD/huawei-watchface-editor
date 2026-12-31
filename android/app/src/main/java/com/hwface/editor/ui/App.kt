@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hwface.editor.core.openHwt
 import com.hwface.editor.core.readElements
 import com.hwface.editor.data.RecentStore
+import com.hwface.editor.data.SettingsStore
 import com.hwface.editor.domain.PreviewValues
 import com.hwface.editor.render.BitmapCache
 import com.hwface.editor.render.DefaultFonts
@@ -89,10 +90,11 @@ private fun makeThumb(bytes: ByteArray): ByteArray? = try {
 fun App(vm: EditorViewModel = viewModel()) {
     val ctx = LocalContext.current
     val recents = remember { RecentStore(ctx) }
+    val settings = remember { SettingsStore(ctx) }
     val scope = rememberCoroutineScope()
     var recentItems by remember { mutableStateOf(recents.list()) }
     var screen by remember { mutableStateOf(AppScreen.Home) }
-    var themeMode by remember { mutableStateOf(ThemeMode.Dark) }
+    var themeMode by remember { mutableStateOf(settings.themeMode) }
     val snackbarHost = remember { SnackbarHostState() }
     val view = LocalView.current
     val dark = when (themeMode) {
@@ -156,6 +158,7 @@ fun App(vm: EditorViewModel = viewModel()) {
                                 ThemeMode.Light -> ThemeMode.System
                                 ThemeMode.System -> ThemeMode.Dark
                             }
+                            settings.themeMode = themeMode
                         },
                         recents = recentItems,
                         onOpenFile = { name, bytes ->

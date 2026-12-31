@@ -403,6 +403,23 @@ private fun LayerThumb(vm: EditorViewModel, e: Element) {
 }
 
 @Composable
+private fun SmallButton(label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = source,
+        shape = PillShape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.height(40.dp).expressivePress(source, pressedScale = 0.95f),
+    ) {
+        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
 fun LayersContent(vm: EditorViewModel, multi: Boolean) {
     var renameId by remember { mutableStateOf<String?>(null) }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -419,6 +436,13 @@ fun LayersContent(vm: EditorViewModel, multi: Boolean) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
     ) {
         Text("Top layer first \u00b7 tap a name to rename", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (multi) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("Select all") { vm.selectAll() }
+                SmallButton("Clear") { vm.clearSelection() }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         if (rows.isEmpty()) {
             Note("Nothing here yet. Use Add to put a layer on the face.")
@@ -930,16 +954,17 @@ private fun SelectedContent(vm: EditorViewModel, sel: List<Element>, onReplaceIm
         val b = com.hwface.editor.domain.boundsOf(placed)
         Text(single?.let { vm.layerName(it) } ?: "${sel.size} layers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
+        val canMove = sel.any { !st.locked.contains(it.id) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("X", b.x, { vm.placeSelected(it, b.y) }, Modifier.weight(1f))
-            NumberField("Y", b.y, { vm.placeSelected(b.x, it) }, Modifier.weight(1f))
+            NumberField("X", b.x, { vm.placeSelected(it, b.y) }, Modifier.weight(1f), enabled = canMove)
+            NumberField("Y", b.y, { vm.placeSelected(b.x, it) }, Modifier.weight(1f), enabled = canMove)
             val sizable = single != null && (single.wPath != null || (single.kind == "image" && single.image >= 0)) && !st.locked.contains(single.id)
             NumberField("W", b.w, { if (it > 0) vm.resizeSelected(it, null) }, Modifier.weight(1f), enabled = sizable)
             NumberField("H", b.h, { if (it > 0) vm.resizeSelected(null, it) }, Modifier.weight(1f), enabled = sizable)
         }
         if (single?.kind == "image") {
             Spacer(Modifier.height(6.dp))
-            Note("The face file has no size for a picture, so W and H redraw this picture at the new size. Undo brings the old picture back.")
+            Note("The face file has no size for a picture, so W and H redraw this picture at the new size. If other layers use the same picture, this layer gets its own copy. Undo brings the old picture back.")
         }
         Spacer(Modifier.height(10.dp))
         Text("Align", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

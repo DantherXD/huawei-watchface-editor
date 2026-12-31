@@ -474,6 +474,29 @@ fun setPictures(buf: ByteArray, path: List<PKey>, indexes: List<Int>): ByteArray
     return concatBytes(list.map { x -> if (x === target) pbBlob(step.f, setPictures(x.data ?: ByteArray(0), rest, indexes)) else x.raw })
 }
 
+/**
+ * Replaces the first field [field] blob in the message at [path] with [blob].
+ * Used to point an image element at a different picture after the picture is copied.
+ */
+fun replaceBlob(buf: ByteArray, path: List<PKey>, field: Int, blob: ByteArray): ByteArray {
+    val list = fields(buf)
+    if (path.isEmpty()) {
+        var replaced = false
+        val parts = list.map { x ->
+            if (!replaced && x.f == field) {
+                replaced = true
+                blob
+            } else x.raw
+        }
+        return concatBytes(if (replaced) parts else parts + blob)
+    }
+    val step = path[0]
+    val rest = path.drop(1)
+    val target = list.withIndex().filter { it.value.f == step.f }.getOrNull(step.nth)?.value
+        ?: throw IllegalArgumentException("element not found")
+    return concatBytes(list.map { x -> if (x === target) pbBlob(step.f, replaceBlob(x.data ?: ByteArray(0), rest, field, blob)) else x.raw })
+}
+
 /** Every picture the layout mentions: a text field of exactly three digits is a picture name. */
 fun references(layout: ByteArray): Set<Int> {
     val found = HashSet<Int>()

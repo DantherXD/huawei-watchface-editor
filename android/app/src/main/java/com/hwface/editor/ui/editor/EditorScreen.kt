@@ -1,6 +1,7 @@
 package com.hwface.editor.ui.editor
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -99,6 +102,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.hwface.editor.ui.theme.AppHandle
 import com.hwface.editor.ui.theme.ExpressiveSpring
 import com.hwface.editor.ui.theme.PillShape
@@ -111,6 +115,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -216,12 +221,39 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
         }
     }
 
+    fun exportFileName(): String =
+        (vm.state.title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "-").trim('-').ifEmpty { "my-face" }) + ".hwt"
+
     fun startExport() {
         if (!vm.state.open) return
-        pendingName = (vm.state.title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "-").trim('-').ifEmpty { "my-face" }) + ".hwt"
+        pendingName = exportFileName()
         vm.exportAsync { bytes ->
             pendingBytes = bytes
             exportLauncher.launch(pendingName)
+        }
+    }
+
+    fun startShare() {
+        if (!vm.state.open) return
+        val name = exportFileName()
+        vm.exportAsync { bytes ->
+            scope.launch {
+                try {
+                    val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+                    val file = File(dir, name)
+                    withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, name)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    ctx.startActivity(Intent.createChooser(send, "Share watchface"))
+                } catch (e: Exception) {
+                    vm.showToast("Share failed: ${e.message}", true)
+                }
+            }
         }
     }
 
@@ -251,6 +283,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
             onBack = { requestBack() },
             onRename = { showRename = true },
             onExport = { startExport() },
+            onShare = { startShare() },
         )
         SizeRow(vm)
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -427,6 +460,7 @@ private fun EditorTopBar(
     onBack: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val st = vm.state
     val aodEnabled = st.screen.aod != null || vm.hasAod()
@@ -479,6 +513,7 @@ private fun EditorTopBar(
             blankPreview = vm.blankPreview,
             onToggleBlank = { vm.blankPreview = !vm.blankPreview },
             onExport = onExport,
+            onShare = onShare,
         )
     }
 }
@@ -493,6 +528,7 @@ private fun ExportSplitButton(
     blankPreview: Boolean,
     onToggleBlank: () -> Unit,
     onExport: () -> Unit,
+    onShare: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val mainSource = remember { MutableInteractionSource() }
@@ -532,6 +568,11 @@ private fun ExportSplitButton(
                 leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                 onClick = { menu = false; onExport() },
             )
+            DropdownMenuItem(
+                text = { Text("Share .hwt") },
+                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                onClick = { menu = false; onShare() },
+            )
             if (aodEnabled) {
                 DropdownMenuItem(
                     text = { Text(if (aod) "Normal screen" else "Always-on display (AOD)") },
@@ -553,37 +594,75 @@ private fun ExportSplitButton(
     }
 }
 
-/** Screen size and the Snap to grid switch. */
+/** Screen size, the AOD lit-pixel meter, the Normal/AOD chip and the Snap to grid switch. */
 @Composable
 private fun SizeRow(vm: EditorViewModel) {
     val st = vm.state
+    val aodEnabled = st.screen.aod != null || vm.hasAod()
     Row(
         Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            "${st.screen.w} \u00d7 ${st.screen.h}",
-            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val on = vm.snapGrid
-        val source = remember { MutableInteractionSource() }
-        Surface(
-            onClick = { vm.snapGrid = !on },
-            interactionSource = source,
-            shape = if (on) RoundedCornerShape(14.dp) else PillShape,
-            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.height(44.dp).expressivePress(source, pressedScale = 0.95f)
-                .semantics { contentDescription = if (on) "Snap to grid on" else "Snap to grid off" },
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${st.screen.w} \u00d7 ${st.screen.h}",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (st.aod) {
+                val limit = st.screen.aod?.limit ?: 20
+                val lit = if (vm.hasAod()) st.aodLit else 0f
+                val over = lit > limit
+                Text(
+                    "AOD lit ${"%.1f".format(lit)}% of $limit%" + if (over) " \u00b7 over limit" else "",
+                    fontSize = 11.sp,
+                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (aodEnabled) {
+                val modeSource = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { vm.setMode(!st.aod) },
+                    enabled = st.open,
+                    interactionSource = modeSource,
+                    shape = if (st.aod) RoundedCornerShape(14.dp) else PillShape,
+                    color = if (st.aod) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (st.aod) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.height(44.dp).expressivePress(modeSource, st.open, pressedScale = 0.95f)
+                        .semantics {
+                            contentDescription = if (st.aod) "Always-on display. Switch to the normal screen" else "Normal screen. Switch to always-on display"
+                        },
+                ) {
+                    Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text(if (st.aod) "AOD" else "Normal", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+            val on = vm.snapGrid
+            val source = remember { MutableInteractionSource() }
+            Surface(
+                onClick = { vm.snapGrid = !on },
+                interactionSource = source,
+                shape = if (on) RoundedCornerShape(14.dp) else PillShape,
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.height(44.dp).expressivePress(source, pressedScale = 0.95f)
+                    .semantics { contentDescription = if (on) "Snap to grid on" else "Snap to grid off" },
             ) {
-                Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Snap to grid", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Snap to grid", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
             }
         }
     }
@@ -594,7 +673,7 @@ private fun SelectedLayerBar(vm: EditorViewModel) {
     val st = vm.state
     val sel = vm.selected()
     if (sel.isEmpty()) return
-    val step = if (vm.snapGrid) GRID_STEP else 1
+    val step = vm.gridStep
     val anyUnlocked = sel.any { !st.locked.contains(it.id) }
     val canDuplicate = sel.any { it.placed && it.kind != "widget" && it.kind != "other" && !st.locked.contains(it.id) }
     val canDelete = sel.any { it.kind != "widget" && it.kind != "other" && !st.locked.contains(it.id) }
@@ -781,7 +860,7 @@ private fun SheetPanel(
         SheetKind.Inspector -> "Properties"
     }
     Surface(modifier = modifier, shape = SheetShape, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             Box(
                 Modifier
                     .fillMaxWidth()

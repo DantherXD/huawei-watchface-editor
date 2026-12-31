@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Monochrome layer for the themed icon (Android 13+). Same shape and safe-zone transform as the
+  normal foreground, drawn in one colour: ring, ticks, hands, hub and pen badge.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:pivotX="512"
+        android:pivotY="512">
+        <path
+            android:pathData="M184,512 a328,328 0 1,0 656,0 a328,328 0 1,0 -656,0 z M232,512 a280,280 0 1,0 560,0 a280,280 0 1,0 -560,0 z"
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd" />
+        <path
+            android:pathData="M512,260L512,298M764,512L726,512M512,764L512,726M260,512L298,512"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="16" />
+        <path
+            android:pathData="M638,293.8L627,312.8M730.2,386L711.2,397M730.2,638L711.2,627M638,730.2L627,711.2M386,730.2L397,711.2M293.8,638L312.8,627M293.8,386L312.8,397M386,293.8L397,312.8"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="12" />
+        <path
+            android:pathData="M512,512L396,437"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="28" />
+        <path
+            android:pathData="M512,512L676,378"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="22" />
+        <path
+            android:pathData="M488,512 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0 z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M616,692 a76,76 0 1,0 152,0 a76,76 0 1,0 -152,0 z M630,692 a62,62 0 1,0 124,0 a62,62 0 1,0 -124,0 z"
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd" />
+        <group
+            android:translateX="692"
+            android:translateY="692"
+            android:pivotX="0"
+            android:pivotY="0"
+            android:rotation="45"
+            android:scaleX="0.6739"
+            android:scaleY="0.6739">
+            <path
+                android:pathData="M-20,-38H20V34L3,64Q0,69 -3,64L-20,34Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M-20,-48V-56Q-20,-68 -8,-68H8Q20,-68 20,-56V-48Z"
+                android:fillColor="#FFFFFF" />
+        </group>
+    </group>
+</vector>

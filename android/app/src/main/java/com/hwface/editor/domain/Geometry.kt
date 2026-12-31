@@ -4,8 +4,12 @@ import com.hwface.editor.core.Element
 import com.hwface.editor.core.Rect
 import com.hwface.editor.core.moveTo
 import kotlin.math.abs
+import kotlin.math.max
 
 // Bounds, moving, aligning and snapping of selected elements. Pure logic, port of editor.js geometry.
+
+/** Grid cell size in pixels for a screen width: 408 -> 12, 466 -> 14, 194 -> 6, 240 -> 7. */
+fun gridStepFor(screenWidth: Int): Int = max(2, Math.round(screenWidth / 34f))
 
 class MoveGroup(val items: List<Element>, val anchors: List<Element>)
 
@@ -47,7 +51,10 @@ fun movedLayout(layout: ByteArray, group: MoveGroup, dxIn: Int, dyIn: Int, sw: I
     return l
 }
 
-/** Snap a drag move to screen edges, centres and other visible elements. Returns the snapped delta and guides. */
+/**
+ * Snap a drag move to screen edges, centres, other visible elements and (when [grid] > 1) grid lines.
+ * Returns the snapped delta and guides.
+ */
 fun snapMove(
     els: List<Element>,
     hidden: Set<String>,
@@ -58,6 +65,7 @@ fun snapMove(
     sw: Int,
     sh: Int,
     limit: Float,
+    grid: Int = 0,
 ): Pair<Pair<Int, Int>, List<Guide>> {
     val b = boundsOf(group.anchors)
     val moving = group.items.map { it.id }.toSet()
@@ -68,6 +76,13 @@ fun snapMove(
     fun axis(pos: Int, size: Int, deltaIn: Int, key: String, dim: String, total: Int): Int {
         val targets = ArrayList<Int>()
         targets.add(0); targets.add(total / 2); targets.add(total)
+        if (grid > 1) {
+            var g = 0
+            while (g <= total) {
+                targets.add(g)
+                g += grid
+            }
+        }
         for (o in others) {
             val p = if (key == "x") o.x else o.y
             val s = if (dim == "w") o.w else o.h

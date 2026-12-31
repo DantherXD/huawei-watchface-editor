@@ -20,21 +20,26 @@ The two share the same `.hwt` format. **Do not edit `editor/`** unless a task as
   - `domain/`: `PreviewValues.kt`, `Geometry.kt` (bounds, snap, guides), `AddMenu.kt`.
   - `render/`: `Glyphs.kt` (text/hand/ring/bar pictures, `bitmapToPicture`), `FaceRender.kt`
     (`BitmapCache`, `FacePainter`, `pictureToBitmap`).
-  - `data/RecentStore.kt`.
+  - `data/`: `RecentStore.kt` (recent `.hwt` files), `SettingsStore.kt` (SharedPreferences:
+    `themeMode`, `snapGrid`).
   - `ui/`: `App.kt` (navigation), `theme/Theme.kt` + `theme/Motion.kt`, `home/HomeScreen.kt`,
     `editor/` (`EditorViewModel.kt`, `EditorScreen.kt`, `FaceCanvas.kt`, `Sheets.kt`),
     `gallery/` (`GalleryScreen.kt`, `GalleryViewModel.kt`, `GalleryDrawing.kt`),
     `preview/PreviewScreen.kt`.
 - `android/app/src/main/res/`: `drawable/ic_launcher_background.xml`,
-  `drawable/ic_launcher_foreground.xml`, `mipmap-anydpi-v26/ic_launcher.xml`, `values/themes.xml`.
-- `android/app/src/test/`: `core/CoreTest.kt` (format parity with JS), `ui/PictureBitmapTest.kt`,
-  `ui/UiSmokeTest.kt` (Robolectric, writes screenshots to `android/app/build/shots/`), reference
-  files in `test/resources/ref/`.
+  `drawable/ic_launcher_foreground.xml`, `drawable/ic_launcher_monochrome.xml`,
+  `mipmap-anydpi-v26/ic_launcher.xml` (normal + monochrome layer), `xml/share_paths.xml`
+  (FileProvider cache path `share/`), `values/themes.xml`.
+- `android/app/src/test/`: `core/CoreTest.kt` (format parity with JS), `domain/GeometryGridTest.kt`
+  (grid step, grid snapping on/off), `ui/PictureBitmapTest.kt`, `ui/UiSmokeTest.kt` (Robolectric,
+  writes screenshots to `android/app/build/shots/`), reference files in `test/resources/ref/`.
 - `android/scripts/make-ref.js`: rebuilds `test/resources/ref/` from `editor/core.js`.
-- `android/ARCHITECTURE.md`, `FEATURES.md`, `NOTES.md`, `TESTING.md`: older Android notes. They are
-  partly out of date (workflows, UI tests, screen table); this file is the current source.
-- `.github/workflows/ci.yml`: Android unit tests on pushes and pull requests (`android/**`).
-- `.github/workflows/android.yml`: signed release APK and GitHub Release.
+- Old Android notes `android/ARCHITECTURE.md`, `FEATURES.md`, `NOTES.md`, `TESTING.md` were removed;
+  this file is the current source.
+- `.github/workflows/ci.yml`: Android unit tests on pushes and pull requests (`android/**`), and
+  uploads `android/app/build/shots/` as artifact `ui-screenshots`.
+- `.github/workflows/android.yml`: `test` job (unit tests), then `release` job (`needs: test`) that
+  builds the signed release APK and GitHub Release.
 - `.github/workflows/pages.yml`: publishes `editor/` to GitHub Pages.
 - `hwbin.py`, `dump.py`, `to_bmp565.py`, `tools/`: web-era helpers (`build-page.py`, `serve.py`,
   `theme-studio.sh`).
@@ -42,32 +47,43 @@ The two share the same `.hwt` format. **Do not edit `editor/`** unless a task as
 ## Android UI (current design)
 The editor follows the mockup from the design zip (deleted after use; not in the repo):
 - Top bar 64 dp: back circle 48 dp, face name + watch name (tap to rename), Export split button
-  (`Export` + `⋮`). The `⋮` menu has "Export .hwt", the Normal/AOD switch (when the face has AOD
-  or the screen allows it) and "Blank preview in watch list". Menu items close the menu.
-- Size row 52 dp: `408 × 480` and the "Snap to grid" chip. `EditorViewModel.snapGrid` shows the
-  grid (8 columns, 10 rows) and centre lines, turns on drag guide snapping, and sets the nudge step
-  to `GRID_STEP = 12` px (1 px when off).
-- Canvas: `FaceCanvas` with pinch zoom, pan, marquee select, drag, resize handle (text, bar, hand,
-  arc, widget), 4 corner dots (display only), size badge, guides.
+  (`Export` + `⋮`). The `⋮` menu has "Export .hwt", "Share .hwt" (FileProvider `cacheDir/share`,
+  `ACTION_SEND` chooser; provider authority `${applicationId}.files`), the Normal/AOD switch (when the
+  face has AOD or the screen allows it) and "Blank preview in watch list". Menu items close the menu.
+- Size row 52 dp: `408 × 480` (plus "AOD lit n% of limit%" while the AOD preview is on, red above
+  the screen limit, default 20), the Normal/AOD chip (content description "Normal screen. Switch to
+  always-on display" / "Always-on display. Switch to the normal screen") and the "Snap to grid" chip.
+  `EditorViewModel.snapGrid` is saved in `SettingsStore`. The grid step is adaptive:
+  `gridStepFor(w) = max(2, round(w / 34f))` (408 → 12, 466 → 14, 194 → 6). With Snap on, the
+  canvas draws grid lines every step plus dashed centre lines, drags snap to grid multiples, screen
+  edges and other elements (`snapMove(..., grid = step)`), and the nudge step is the grid step
+  (1 px when off). Theme mode is saved in `SettingsStore` too.
+- Canvas: `FaceCanvas` with pinch zoom, pan, marquee select, drag, one resize handle at the
+  bottom-right (text, bar, hand, arc, widget and picture layers), size badge, guides. No extra
+  corner dots.
 - Selected-layer bar: nudge left/up/down/right, centre (`centerSelected`), duplicate, delete.
 - Action row: undo/redo split, Play (64×48, tertiary colour), zoom `− Fit +` (shows the percent
   when not at fit zoom).
 - Bottom nav 80 dp: Layers, Add, Properties. The active pill grows 32 → 64 dp.
 - Sheets: 444 dp tall, 28 dp top corners, open with `SheetOpenSpring`, close with `SheetCloseTween`,
   contents use `staggerItem`. Tap outside, swipe down or the × closes a sheet. Sheets:
-  - Layers: "Multi-select" in the sheet header, rows 68 dp, reorder by drag, eye and lock buttons,
-    tap a name to rename (names stay in the app only).
+  - Layers: "Multi-select" in the sheet header (with "Select all" and "Clear" buttons while on),
+    rows 68 dp, reorder by drag, eye and lock buttons, tap a name to rename (names stay in the app
+    only).
   - Add element: segmented categories (Time & date, Health, Battery, Images), Style (Band font /
     Your font), 3-column 104 dp tiles.
   - Properties: segmented tabs Background / Preview data / Export. Selected layer shows X/Y/W/H,
     align, duplicate, to front, delete, then per-kind panels. Weekday, Weight and Shadow use the
     connected segmented control.
-- Number fields (`NumberField`): apply on keyboard Done **and** when the field loses focus.
+- Number fields (`NumberField`): apply on keyboard Done **and** when the field loses focus. X and Y
+  fields are disabled for locked layers. Sheet contents use `imePadding()`.
 - Picture layers (`kind == "image"`): the layout stores no width or height for pictures, so the
-  watch draws the picture at its pixel size. W/H now call `EditorViewModel.resizeImage`, which
-  redraws the picture at the new pixel size (`Bitmap.createScaledBitmap` → `fromRGBA`, keeps the
-  picture format). Undo restores the old picture. A picture shared by several layers changes for
-  all of them.
+  watch draws the picture at its pixel size. W/H call `EditorViewModel.resizeImageFor`, which
+  redraws the picture at the new pixel size (`scaledPicture`: `Bitmap.createScaledBitmap` →
+  `fromRGBA`, keeps the picture format). If another layer uses the same picture, the layer gets its
+  own copy first (`store` picks a free picture slot, `replaceBlob(..., field 1, pbImageRef(...))`
+  repoints the image element). The canvas resize handle scales the picture while dragging; it does
+  nothing when the picture is shared. Undo restores the old picture.
 - Theme (`Theme.kt`, dark default): background `#111318`, sheet/surface `#1D2024`, card/chip
   `#282A2F`, primary `#A8C8FF`, on primary `#06305F`, selected `#264777` / `#D6E3FF`, text
   `#E2E2E9`, muted `#C4C6CF`, handle `#8E9099`, nav pill `#3D4758`, play `#D9BDE3` / `#3D2946`,
@@ -81,15 +97,19 @@ The editor follows the mockup from the design zip (deleted after use; not in the
   viewport; pen badge moved to (692, 692) with radius 76 (inner 62, pen scale 0.6739 about its own
   origin). Farthest point from the centre is the badge: 297.50 units = 31.38 dp. The safe zone is
   a 66 dp circle (radius 33 dp = 312.89 units); the visible mask is 72 dp (radius 341.33 units).
-  No `<monochrome>` layer yet.
+  Has a `<monochrome>` layer (`ic_launcher_monochrome.xml`): same transform, one colour — ring,
+  ticks, hands, hub, badge ring and pen.
 
 ## Build and release (Android)
 **Build only on GitHub Actions.** Do not run Gradle builds locally unless the user asks.
 
 - `ci.yml`: on push to any branch and pull_request, paths `android/**`, `ci.yml`, `android.yml`;
-  runs `./gradlew testDebugUnitTest --no-daemon`.
-- `android.yml` ("Release APK"): on push to `main` (paths `android/**` or the workflow file) and
-  `workflow_dispatch`. Steps: checkout, JDK 17, Gradle setup, **Prepare signing key**, build
+  runs `./gradlew testDebugUnitTest --no-daemon` and uploads `ui-screenshots`
+  (`android/app/build/shots/`, `if-no-files-found: ignore`).
+- `android.yml` ("Release APK"): on push to `main` with paths `android/app/**`,
+  `android/build.gradle.kts`, `android/settings.gradle.kts`, `android/gradle/**` or the workflow
+  file, and `workflow_dispatch`. Jobs: `test` (unit tests), then `release` (`needs: test`). Release
+  steps: checkout, JDK 17, Gradle setup, **Prepare signing key**, build
   `assembleRelease`, `apksigner verify --print-certs`, `gh release create` (or `upload --clobber`).
   - Versions: `VERSION_NAME = 1.0.<github.run_number>`, `VERSION_CODE = <github.run_number>`.
     Tag `v1.0.<run_number>`, asset `hwface-editor-v1.0.<run_number>.apk`.
@@ -103,8 +123,9 @@ The editor follows the mockup from the design zip (deleted after use; not in the
 - `run_number` resets if the workflow is deleted and re-created, and failed runs use a number.
 
 ## Tests and checks
-- Android unit tests run in `ci.yml` (`testDebugUnitTest`). They include Robolectric UI smoke tests
-  that draw screenshots into `android/app/build/shots/` (not uploaded as artifacts).
+- Android unit tests run in `ci.yml` and in the `test` job of `android.yml` (`testDebugUnitTest`).
+  They include Robolectric UI smoke tests that draw screenshots into `android/app/build/shots/`,
+  uploaded as the `ui-screenshots` artifact by `ci.yml`.
 - `CoreTest` compares the Kotlin format code with reference files from `editor/core.js`:
   `node android/scripts/make-ref.js` rebuilds `android/app/src/test/resources/ref/`
   (`blank.hwt`, `retitled.hwt`, `sample.hwt`, `sha.txt`, `sky*.bin`, `sky-flat-info.json`,
@@ -128,9 +149,11 @@ The editor follows the mockup from the design zip (deleted after use; not in the
 - `knowledge.md` is kept in the repo; do not commit it unless a task asks.
 
 ## Known gaps (short)
-- Picture resize re-samples the picture (quality loss when enlarged; shared pictures change for
-  every layer that uses them; no corner drag handle for pictures).
-- Snap to grid shows the grid and guide snapping but does not snap to grid multiples.
+- Picture resize re-samples the picture (quality loss when enlarged). Resize by drag does nothing
+  on a shared picture; W/H makes a copy.
 - Graphs, weather/sun values and selectable styles in XML faces are read-only.
-- No monochrome launcher icon; no widget/landscape layouts; no saved editor state.
+- No text/image rotation, no undo-history list, no landscape/tablet layout, no saved editor state
+  (only theme and Snap to grid are saved).
+- UI strings are hard-coded English; no `strings.xml` localization, no dynamic colour.
+- No lint or detekt CI job.
 - Release test-key fallback cannot update installs; add real signing secrets for stable keys.

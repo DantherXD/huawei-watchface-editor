@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hwface.editor.core.Element
 import com.hwface.editor.domain.boundsOf
+import com.hwface.editor.domain.gridStepFor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -172,7 +173,9 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                         var marqueeBase: Set<String> = st.selection
 
                         val single = st.selection.singleOrNull()?.let { id -> st.els.firstOrNull { it.id == id } }
-                        val handlePos: Offset? = single?.takeIf { it.placed && it.wPath != null && !st.locked.contains(it.id) }
+                        val handlePos: Offset? = single?.takeIf {
+                            it.placed && !st.locked.contains(it.id) && (it.wPath != null || (it.kind == "image" && it.image >= 0))
+                        }
                             ?.let { Offset(off0.x + (it.x + it.w) * zoom0, off0.y + (it.y + it.h) * zoom0) }
 
                         if (handlePos != null && (down.position - handlePos).getDistance() < touchRadius) {
@@ -288,13 +291,18 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 val right = left + sw * zoom
                 val bottom = top + sh * zoom
                 val lineW = 1.dp.toPx()
-                for (i in 1 until 8) {
-                    val x = left + sw * zoom * i / 8f
-                    drawLine(gridColor.copy(alpha = 0.16f), Offset(x, top), Offset(x, bottom), lineW)
+                val step = gridStepFor(sw).coerceAtLeast(2)
+                var i = step
+                while (i < sw) {
+                    val x = left + sw * zoom * i / sw
+                    drawLine(gridColor.copy(alpha = 0.12f), Offset(x, top), Offset(x, bottom), lineW)
+                    i += step
                 }
-                for (i in 1 until 10) {
-                    val y = top + sh * zoom * i / 10f
-                    drawLine(gridColor.copy(alpha = 0.16f), Offset(left, y), Offset(right, y), lineW)
+                var j = step
+                while (j < sh) {
+                    val y = top + sh * zoom * j / sh
+                    drawLine(gridColor.copy(alpha = 0.12f), Offset(left, y), Offset(right, y), lineW)
+                    j += step
                 }
                 val centreDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                 val cx = left + sw * zoom / 2f
@@ -343,18 +351,11 @@ fun FaceCanvas(vm: EditorViewModel, modifier: Modifier = Modifier, control: Canv
                 if (sel.size > 1) {
                     drawRect(primary, topLeft = screenPoint(b.x.toFloat(), b.y.toFloat()), size = Size(b.w * zoom, b.h * zoom), style = Stroke(1.5.dp.toPx(), pathEffect = dashed))
                 }
-                // four corner handles on the selection box
-                for (c in listOf(
-                    Offset(b.x.toFloat(), b.y.toFloat()),
-                    Offset((b.x + b.w).toFloat(), b.y.toFloat()),
-                    Offset(b.x.toFloat(), (b.y + b.h).toFloat()),
-                    Offset((b.x + b.w).toFloat(), (b.y + b.h).toFloat()),
-                )) {
-                    drawCircle(primary, 4.5.dp.toPx(), screenPoint(c.x, c.y))
-                }
-                // resize handle for text boxes and widgets
-                if (sel.size == 1 && sel[0].wPath != null && !st.locked.contains(sel[0].id)) {
-                    val corner = screenPoint((sel[0].x + sel[0].w).toFloat(), (sel[0].y + sel[0].h).toFloat())
+                // resize handle: text boxes, widgets and picture layers
+                val single = sel.singleOrNull()
+                val canResize = single != null && !st.locked.contains(single.id) && (single.wPath != null || (single.kind == "image" && single.image >= 0))
+                if (canResize && single != null) {
+                    val corner = screenPoint((single.x + single.w).toFloat(), (single.y + single.h).toFloat())
                     val r = 11.dp.toPx()
                     drawCircle(Color.White, r, corner)
                     drawCircle(primary, r, corner, style = Stroke(2.5.dp.toPx()))

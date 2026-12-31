@@ -35,8 +35,10 @@ import com.hwface.editor.core.newFace
 import com.hwface.editor.core.numberFieldInt
 import com.hwface.editor.core.openHwt
 import com.hwface.editor.core.patch
+import com.hwface.editor.core.pbImageRef
 import com.hwface.editor.core.readElements
 import com.hwface.editor.core.references
+import com.hwface.editor.core.replaceBlob
 import com.hwface.editor.core.removeAt
 import com.hwface.editor.core.saveHwt
 import com.hwface.editor.core.setPictures
@@ -51,6 +53,7 @@ import com.hwface.editor.domain.SETS
 import com.hwface.editor.domain.boundsOf
 import com.hwface.editor.domain.clampInt
 import com.hwface.editor.domain.familyOf
+import com.hwface.editor.domain.gridStepFor
 import com.hwface.editor.domain.labelsFor
 import com.hwface.editor.domain.moversOf
 import com.hwface.editor.domain.movedLayout
@@ -70,6 +73,7 @@ import com.hwface.editor.render.ringPicture
 import com.hwface.editor.render.parseColor
 import com.hwface.editor.render.pictureToBitmap
 import com.hwface.editor.render.rgbaFromHex
+import com.hwface.editor.data.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,8 +102,6 @@ data class EditorUiState(
 
 data class UiToast(val id: Long, val text: String, val error: Boolean)
 
-/** Step in pixels for each nudge press while Snap to grid is on. */
-const val GRID_STEP = 12
 
 private class Snap(val layout: ByteArray, val images: List<Picture>, val title: String)
 
@@ -118,8 +120,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var dither by mutableStateOf(false)
     var fit by mutableStateOf("cover")
 
-    /** Snap to grid: shows the grid and centre lines, snaps drags to guides and nudges by [GRID_STEP]. */
-    var snapGrid by mutableStateOf(true)
+    private val settings = SettingsStore(application)
+    private var snapOn by mutableStateOf(settings.snapGrid)
+
+    /** Snap to grid: shows the grid, snaps drags to grid lines and guides, and sets the nudge step. Saved between sessions. */
+    var snapGrid: Boolean
+        get() = snapOn
+        set(value) {
+            snapOn = value
+            settings.snapGrid = value
+        }
+
+    /** Grid cell size and nudge step in pixels for the open screen (1 px when Snap to grid is off). */
+    val gridStep: Int get() = if (snapOn) gridStepFor(state.screen.w) else 1
 
     /** Names typed by the user in the Layers sheet. Shown only in the app; the file keeps no layer names. */
     var layerAliases by mutableStateOf<Map<String, String>>(emptyMap())
@@ -400,7 +413,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (snapEnabled) {
             val res = snapMove(
                 dragEls, state.hidden, { dragShown(it) }, group, dx, dy, state.screen.w, state.screen.h,
-                max(1f, 6f / zoom),
+                max(1f, 6f / zoom), gridStepFor(state.screen.w),
             )
             ddx = res.first.first; ddy = res.first.second; guides = res.second
         } else {
@@ -418,7 +431,22 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val list = state.selection
         if (list.size != 1) return
         val e = dragEls.firstOrNull { it.id == list.first() } ?: return
-        if (e.wPath == null || e.hPath == null || state.locked.contains(e.id)) return
+        if (state.locked.contains(e.id)) return
+        if (e.kind == "image" && e.image >= 0 && e.wPath == null) {
+            // Picture layers have no size in the layout: scale the picture. A picture used by other
+            // layers is left alone while dragging; the W and H fields make a copy instead.
+            if (pictureUseCount(state.els, e.image) > 1) return
+            val old = base.images.getOrNull(e.image) ?: return
+            val w = clampInt(e.w + dw, 4, max(4, state.screen.w - e.x))
+            val h = clampInt(e.h + dh, 4, max(4, state.screen.h - e.y))
+            if (w == old.w && h == old.h) return
+            val images = base.images.toMutableList()
+            images[e.image] = scaledPicture(old, w, h)
+            docImages = images
+            state = state.copy(els = readElements(base.layout, docImages, state.screen), images = docImages)
+            return
+        }
+        if (e.wPath == null || e.hPath == null) return
         val w = clampInt(e.w + dw, 4, max(4, state.screen.w - e.x))
         val h = clampInt(e.h + dh, 4, max(4, state.screen.h - e.y))
         var layout = patch(base.layout, e.wPath, w)
@@ -443,7 +471,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val base = dragBase ?: return
         dragBase = null
         guides = emptyList()
-        if (!base.layout.contentEquals(docLayout)) {
+        val imagesChanged = base.images.size != docImages.size || base.images.indices.any { base.images[it] !== docImages[it] }
+        if (!base.layout.contentEquals(docLayout) || imagesChanged) {
             val afterLayout = docLayout
             val afterImages = docImages
             docLayout = base.layout; docImages = base.images; docTitle = base.title
@@ -476,7 +505,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (e.kind == "image" && e.image >= 0 && e.wPath == null) {
             // A picture element has no width or height in the layout: the watch draws the picture at its
             // own pixel size. To resize it, redraw the picture at the new size.
-            resizeImage(e.image, w?.let { clampInt(it, 4, max(4, state.screen.w - e.x)) }, h?.let { clampInt(it, 4, max(4, state.screen.h - e.y)) })
+            resizeImageFor(e, w?.let { clampInt(it, 4, max(4, state.screen.w - e.x)) }, h?.let { clampInt(it, 4, max(4, state.screen.h - e.y)) })
             return
         }
         if (e.wPath == null || e.hPath == null) return
@@ -1126,6 +1155,48 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val nw = clampInt(w ?: old.w, 4, state.screen.w)
         val nh = clampInt(h ?: old.h, 4, state.screen.h)
         if (nw == old.w && nh == old.h) return
+        replaceImages(listOf(index to scaledPicture(old, nw, nh)))
+    }
+
+    /**
+     * Resizes an image layer. When another layer uses the same picture, the layer gets its own copy
+     * first, so the other layers keep their picture.
+     */
+    private fun resizeImageFor(e: Element, w: Int?, h: Int?) {
+        val idx = e.image
+        val old = docImages.getOrNull(idx) ?: return
+        val nw = clampInt(w ?: old.w, 4, max(4, state.screen.w - e.x))
+        val nh = clampInt(h ?: old.h, 4, max(4, state.screen.h - e.y))
+        if (nw == old.w && nh == old.h) return
+        val fresh = scaledPicture(old, nw, nh)
+        if (pictureUseCount(state.els, idx) <= 1) {
+            replaceImages(listOf(idx to fresh))
+            return
+        }
+        val f = face ?: return
+        try {
+            val images = docImages.toMutableList()
+            val newIndex = store(images, docLayout, listOf(fresh), f)[0]
+            val layout = replaceBlob(docLayout, e.bodyPath, 1, pbImageRef(1, newIndex))
+            setDoc(layout, images.toList())
+        } catch (ex: Exception) {
+            showToast("Could not resize that picture: ${ex.message}", true)
+        }
+    }
+
+    /** How many places in [els] use picture [index]. */
+    private fun pictureUseCount(els: List<Element>, index: Int): Int {
+        var n = 0
+        for (el in els) {
+            if (el.image == index) n++
+            n += el.digits.count { it == index }
+            if (el.preview == index) n++
+        }
+        return n
+    }
+
+    /** Redraws a picture at a new size, keeping its format (ARGB8888 or RGB565). */
+    private fun scaledPicture(old: Picture, nw: Int, nh: Int): Picture {
         val src = pictureToBitmap(old)
         val scaled = Bitmap.createScaledBitmap(src, nw, nh, true)
         val px = IntArray(nw * nh)
@@ -1138,7 +1209,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             rgba[i * 4 + 2] = (p and 255).toByte()
             rgba[i * 4 + 3] = ((p ushr 24) and 255).toByte()
         }
-        replaceImages(listOf(index to fromRGBA(old.fmt, nw, nh, rgba, dither)))
+        return fromRGBA(old.fmt, nw, nh, rgba, dither)
     }
 
     fun restoreOriginalImage(index: Int) {

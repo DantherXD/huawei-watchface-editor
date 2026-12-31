@@ -54,14 +54,18 @@ class UiSmokeTest {
         openAnalog()
         shot("02-editor-normal")
 
-        // The Normal/AOD switch is in the Export menu.
-        rule.onNodeWithContentDescription("More export options").performClick()
-        rule.onNodeWithText("Always-on display (AOD)").performClick()
+        // The Normal/AOD chip is on the size row.
+        rule.onNodeWithContentDescription("Normal screen. Switch to always-on display").performClick()
         rule.waitForIdle()
         shot("03-editor-aod")
-        rule.onNodeWithContentDescription("More export options").performClick()
-        rule.onNodeWithText("Normal screen").performClick()
+        rule.onNodeWithContentDescription("Always-on display. Switch to the normal screen").performClick()
         rule.waitForIdle()
+
+        // Snap to grid chip turns the grid off and on.
+        rule.onNodeWithContentDescription("Snap to grid on").performClick()
+        rule.onNodeWithContentDescription("Snap to grid off").assertExists()
+        rule.onNodeWithContentDescription("Snap to grid off").performClick()
+        rule.onNodeWithContentDescription("Snap to grid on").assertExists()
 
         rule.onNodeWithContentDescription("Layers tab").performClick()
         shot("04-editor-layers-sheet")
@@ -77,6 +81,8 @@ class UiSmokeTest {
 
         rule.onNodeWithContentDescription("More export options").performClick()
         rule.onNodeWithText("Export .hwt").assertExists()
+        rule.onNodeWithText("Share .hwt").assertExists()
+        rule.onNodeWithText("Normal screen").assertExists()
         rule.onNodeWithText("Blank preview in watch list").assertExists()
         shot("07-export-menu")
     }
