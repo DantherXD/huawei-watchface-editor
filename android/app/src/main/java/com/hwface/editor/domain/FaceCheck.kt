@@ -46,7 +46,7 @@ fun titleProblems(title: String): List<String> {
         out.add("The title is empty.")
         return out
     }
-    val bad = t.filter { TITLE_FORBIDDEN.contains(it) }.distinct()
+    val bad = t.toList().filter { TITLE_FORBIDDEN.contains(it) }.distinct()
     if (bad.isNotEmpty()) out.add("The title has characters Huawei does not allow: ${bad.joinToString(" ")}")
     if (t.any { isCjk(it) }) {
         if (t.length > MAX_TITLE_CJK) out.add("Chinese titles can have at most $MAX_TITLE_CJK characters (this has ${t.length}).")
