@@ -20,7 +20,8 @@ data class PreviewValues(
     val battery: String = "80",
     val steps: String = "7645",
     val heart: String = "97",
-    val calories: String = "420",
+    val calories: String = "328",
+    val stress: String = "45",
     val second: Int = 36,
 )
 
@@ -48,7 +49,7 @@ fun sample(source: Int, pv: PreviewValues): String {
         12 -> t.substring(0, 2)
         13 -> t.substring(2, 4)
         17 -> pv.day
-        26 -> "35"
+        26 -> pv.stress
         50 -> "AM"
         51 -> (monthIndex(pv) + 1).toString()
         52 -> WEEK[weekIndex(pv)]

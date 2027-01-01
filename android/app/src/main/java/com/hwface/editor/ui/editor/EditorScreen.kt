@@ -28,6 +28,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -103,6 +105,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.hwface.editor.domain.CheckItem
+import com.hwface.editor.domain.CheckLevel
 import com.hwface.editor.ui.theme.AppHandle
 import com.hwface.editor.ui.theme.ExpressiveSpring
 import com.hwface.editor.ui.theme.PillShape
@@ -157,6 +161,8 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
     var pendingFontFamily by remember { mutableStateOf("time") }
     var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingName by remember { mutableStateOf("my-face.hwt") }
+    var exportErrors by remember { mutableStateOf<List<CheckItem>?>(null) }
+    var exportAnyway by remember { mutableStateOf<(() -> Unit)?>(null) }
     var sheetShown by remember { mutableStateOf<SheetKind?>(null) }
     var sheetDrag by remember { mutableStateOf(0f) }
     var sheetDragging by remember { mutableStateOf(false) }
@@ -224,34 +230,52 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
     fun exportFileName(): String =
         (vm.state.title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "-").trim('-').ifEmpty { "my-face" }) + ".hwt"
 
+    fun runWithChecks(action: () -> Unit) {
+        if (!vm.state.open) return
+        scope.launch {
+            val errors = vm.validateNow().filter { it.level == CheckLevel.Error }
+            if (errors.isNotEmpty()) {
+                exportAnyway = action
+                exportErrors = errors
+            } else {
+                action()
+            }
+        }
+    }
+
     fun startExport() {
         if (!vm.state.open) return
-        pendingName = exportFileName()
-        vm.exportAsync { bytes ->
-            pendingBytes = bytes
-            exportLauncher.launch(pendingName)
+        val name = exportFileName()
+        runWithChecks {
+            pendingName = name
+            vm.exportAsync { bytes ->
+                pendingBytes = bytes
+                exportLauncher.launch(name)
+            }
         }
     }
 
     fun startShare() {
         if (!vm.state.open) return
         val name = exportFileName()
-        vm.exportAsync { bytes ->
-            scope.launch {
-                try {
-                    val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
-                    val file = File(dir, name)
-                    withContext(Dispatchers.IO) { file.writeBytes(bytes) }
-                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/octet-stream"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, name)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runWithChecks {
+            vm.exportAsync { bytes ->
+                scope.launch {
+                    try {
+                        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+                        val file = File(dir, name)
+                        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/octet-stream"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, name)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        ctx.startActivity(Intent.createChooser(send, "Share watchface"))
+                    } catch (e: Exception) {
+                        vm.showToast("Share failed: ${e.message}", true)
                     }
-                    ctx.startActivity(Intent.createChooser(send, "Share watchface"))
-                } catch (e: Exception) {
-                    vm.showToast("Share failed: ${e.message}", true)
                 }
             }
         }
@@ -450,6 +474,39 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPreview: () -> Unit)
             text = { Text("The changes to this face are not saved.") },
             confirmButton = { TextButton(onClick = { showDiscard = false; onBack() }) { Text("Discard") } },
             dismissButton = { TextButton(onClick = { showDiscard = false }) { Text("Keep editing") } },
+        )
+    }
+
+    exportErrors?.let { errs ->
+        AlertDialog(
+            onDismissRequest = { exportErrors = null; exportAnyway = null },
+            title = { Text("Huawei checks found problems") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    errs.forEach { e ->
+                        Column {
+                            Text(e.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+                            Text(e.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Fix these first, or export anyway. Huawei review can reject the face.", fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val act = exportAnyway
+                    exportErrors = null
+                    exportAnyway = null
+                    act?.invoke()
+                }) { Text("Export anyway") }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportErrors = null; exportAnyway = null }) { Text("Cancel") }
+            },
         )
     }
 }

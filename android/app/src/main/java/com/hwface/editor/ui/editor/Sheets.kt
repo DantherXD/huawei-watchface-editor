@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,7 @@ import com.hwface.editor.domain.ADD_MENU
 import com.hwface.editor.domain.AOD_VALUES
 import com.hwface.editor.domain.AddEntry
 import com.hwface.editor.domain.AddItem
+import com.hwface.editor.domain.CheckLevel
 import com.hwface.editor.domain.FAMILY_NAMES
 import com.hwface.editor.domain.MONTHS
 import com.hwface.editor.domain.PreviewValues
@@ -795,9 +797,55 @@ private fun OverviewContent(vm: EditorViewModel, onReplaceImage: (Int) -> Unit, 
         }
         1 -> PreviewDataTab(vm, onPickFont)
         2 -> {
+            ValidationPanel(vm)
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(12.dp))
             SwitchRow("Blank preview in the watch\u2019s list (saves space)", vm.blankPreview) { vm.blankPreview = it }
             Spacer(Modifier.height(6.dp))
             Note("The watch shows a blank picture in its face list instead of a preview. This makes the file smaller.")
+        }
+    }
+}
+
+@Composable
+private fun ValidationPanel(vm: EditorViewModel) {
+    val st = vm.state
+    LaunchedEffect(st.title, st.screen.code, st.els, st.images, vm.blankPreview) { vm.runChecks() }
+    SectionTitle("Huawei checks")
+    Spacer(Modifier.height(8.dp))
+    val checks = st.checks
+    if (st.checksBusy || checks == null) {
+        Note("Checking the face against Huawei\u2019s limits\u2026")
+    } else if (checks.isEmpty()) {
+        Text(
+            "All checks pass. The face fits Huawei\u2019s limits.",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.primary,
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val errors = checks.count { it.level == CheckLevel.Error }
+            val warnings = checks.size - errors
+            val summary = buildString {
+                if (errors > 0) append("$errors ${if (errors == 1) "issue" else "issues"} to fix")
+                if (errors > 0 && warnings > 0) append(", ")
+                if (warnings > 0) append("$warnings ${if (warnings == 1) "warning" else "warnings"}")
+            }
+            Text(
+                summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = if (errors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+            )
+            checks.forEach { c ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        (if (c.level == CheckLevel.Error) "Error: " else "Warning: ") + c.title,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (c.level == CheckLevel.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                    )
+                    Text(c.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Note("Errors also show a warning before export. You can still export anyway.")
         }
     }
 }
@@ -837,6 +885,11 @@ private fun PreviewDataTab(vm: EditorViewModel, onPickFont: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ValueCard("Steps", pv.steps, Modifier.weight(1f)) { vm.setPreview(vm.state.preview.copy(steps = it)) }
         ValueCard("Calories", pv.calories, Modifier.weight(1f)) { vm.setPreview(vm.state.preview.copy(calories = it)) }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ValueCard("Stress", pv.stress, Modifier.weight(1f)) { vm.setPreview(vm.state.preview.copy(stress = it)) }
+        Spacer(Modifier.weight(1f))
     }
     Spacer(Modifier.height(8.dp))
     Note("Preview only. The watch shows real values.")

@@ -34,8 +34,10 @@ import com.hwface.editor.core.moveTo
 import com.hwface.editor.core.newFace
 import com.hwface.editor.core.numberFieldInt
 import com.hwface.editor.core.openHwt
+import com.hwface.editor.core.packedSize
 import com.hwface.editor.core.patch
 import com.hwface.editor.core.pbImageRef
+import com.hwface.editor.core.readZip
 import com.hwface.editor.core.readElements
 import com.hwface.editor.core.references
 import com.hwface.editor.core.replaceBlob
@@ -45,12 +47,16 @@ import com.hwface.editor.core.setPictures
 import com.hwface.editor.core.specOf
 import com.hwface.editor.core.toRGBA
 import com.hwface.editor.domain.AddItem
+import com.hwface.editor.domain.CheckItem
+import com.hwface.editor.domain.CheckLevel
+import com.hwface.editor.domain.FaceMetrics
 import com.hwface.editor.domain.Guide
 import com.hwface.editor.domain.MoveGroup
 import com.hwface.editor.domain.PreviewValues
 import com.hwface.editor.domain.SET_SIZES
 import com.hwface.editor.domain.SETS
 import com.hwface.editor.domain.boundsOf
+import com.hwface.editor.domain.checkFace
 import com.hwface.editor.domain.clampInt
 import com.hwface.editor.domain.familyOf
 import com.hwface.editor.domain.gridStepFor
@@ -98,6 +104,8 @@ data class EditorUiState(
     val preview: PreviewValues = PreviewValues(),
     val aodLit: Float = 0f,
     val busy: Boolean = false,
+    val checks: List<CheckItem>? = null,
+    val checksBusy: Boolean = false,
 )
 
 data class UiToast(val id: Long, val text: String, val error: Boolean)
@@ -218,6 +226,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         state = state.copy(
             title = docTitle, els = els, images = docImages, selection = sel,
             canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), dirty = dirty, aodLit = aodLit,
+            checks = null,
         )
     }
 
@@ -1270,13 +1279,61 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 list[0] = p.thumbnail(els, docImages, old, blankPreview)
                 images = list
             }
+            fun previewJpeg(w: Int, h: Int, ambient: Boolean): ByteArray {
+                var data = p.jpeg(w, h, els, docImages, ambient, 92)
+                for (q in intArrayOf(84, 76, 68, 60)) {
+                    if (data.size <= 200 * 1024) break
+                    data = p.jpeg(w, h, els, docImages, ambient, q)
+                }
+                return data
+            }
             val cover = previewSize(f, "preview/cover.jpg", screen.cover)
-            previews["preview/cover.jpg"] = p.jpeg(cover.first, cover.second, els, docImages, false)
+            previews["preview/cover.jpg"] = previewJpeg(cover.first, cover.second, false)
             val icon = previewSize(f, "preview/icon_small.jpg", screen.icon)
-            previews["preview/icon_small.jpg"] = p.jpeg(icon.first, icon.second, els, docImages, false)
-            if (hasAod(els)) previews["preview/aod.jpg"] = p.jpeg(cover.first, cover.second, els, docImages, true)
+            previews["preview/icon_small.jpg"] = previewJpeg(icon.first, icon.second, false)
+            if (hasAod(els)) previews["preview/aod.jpg"] = previewJpeg(cover.first, cover.second, true)
         }
         return saveHwt(f, docTitle, docLayout, images, previews)
+    }
+
+    /** Runs the Huawei limit checks on a worker thread and updates the Export tab. */
+    fun runChecks() {
+        if (!state.open || state.checksBusy) return
+        state = state.copy(checksBusy = true)
+        viewModelScope.launch {
+            try {
+                val list = validateNow()
+                state = state.copy(checks = list, checksBusy = false)
+            } catch (e: Exception) {
+                state = state.copy(
+                    checks = listOf(CheckItem(CheckLevel.Error, "Check failed", e.message ?: "Unknown error")),
+                    checksBusy = false,
+                )
+            }
+        }
+    }
+
+    /** Checks the face against Huawei Theme Studio and review limits. */
+    suspend fun validateNow(): List<CheckItem> = withContext(Dispatchers.Default) {
+        if (face == null) return@withContext emptyList()
+        val screen = state.screen
+        val els = state.els
+        val images = docImages
+        val p = FacePainter(screen, state.preview, fontResolver, cache)
+        val bytes = buildExportFile()
+        val zipped = readZip(bytes).associate { it.name to it.data.size }
+        val hasAod = hasAod(els)
+        val metrics = FaceMetrics(
+            fileBytes = bytes.size,
+            payloadBytes = (images.sumOf { packedSize(it).toLong() } + docLayout.size).toInt(),
+            aodLit = if (hasAod) p.litShare(els, images) else 0f,
+            aodRegion = if (hasAod) p.aodRegionMax(els, images) else 0f,
+            faceBright = p.brightShare(els, images, false),
+            coverBytes = zipped["preview/cover.jpg"] ?: 0,
+            iconBytes = zipped["preview/icon_small.jpg"] ?: 0,
+            aodPreviewBytes = zipped["preview/aod.jpg"] ?: 0,
+        )
+        checkFace(screen, docTitle, els, images, docLayout, metrics)
     }
 
     fun exportAsync(onReady: (ByteArray) -> Unit) {

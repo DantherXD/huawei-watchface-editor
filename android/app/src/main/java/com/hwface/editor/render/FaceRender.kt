@@ -207,11 +207,57 @@ class FacePainter(
         return (lit * 100.0 / area).toFloat()
     }
 
-    fun jpeg(w: Int, h: Int, els: List<Element>, images: List<Picture>, ambient: Boolean = false): ByteArray {
+    fun jpeg(w: Int, h: Int, els: List<Element>, images: List<Picture>, ambient: Boolean = false, quality: Int = 92): ByteArray {
         val bmp = renderBitmap(els, images, ambient, w, h)
         val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
         return out.toByteArray()
+    }
+
+    /** Percent of pixels that Huawei calls too bright (R > 168, G > 168, B > 128, A > 168). */
+    fun brightShare(els: List<Element>, images: List<Picture>, ambient: Boolean = false): Float {
+        val sw = screen.w
+        val sh = screen.h
+        val bmp = renderBitmap(els, images, ambient)
+        val px = IntArray(sw * sh)
+        bmp.getPixels(px, 0, sw, 0, 0, sw, sh)
+        var bright = 0
+        for (p in px) {
+            val a = (p ushr 24) and 255
+            val r = (p shr 16) and 255
+            val g = (p shr 8) and 255
+            val b = p and 255
+            if (r > 168 && g > 168 && b > 128 && a > 168) bright++
+        }
+        return bright * 100f / px.size
+    }
+
+    /** Highest share of lit pixels in any 200 x 200 window of the always-on screen. */
+    fun aodRegionMax(els: List<Element>, images: List<Picture>, window: Int = 200): Float {
+        val sw = screen.w
+        val sh = screen.h
+        val bmp = renderBitmap(els, images, ambient = true)
+        val px = IntArray(sw * sh)
+        bmp.getPixels(px, 0, sw, 0, 0, sw, sh)
+        val ww = min(window, sw)
+        val wh = min(window, sh)
+        val iw = sw + 1
+        val sum = IntArray(iw * (sh + 1))
+        for (y in 0 until sh) {
+            var row = 0
+            for (x in 0 until sw) {
+                if ((px[y * sw + x] and 0xFFFFFF) != 0) row++
+                sum[(y + 1) * iw + x + 1] = sum[y * iw + x + 1] + row
+            }
+        }
+        var best = 0
+        for (y in 0..(sh - wh)) {
+            for (x in 0..(sw - ww)) {
+                val lit = sum[(y + wh) * iw + x + ww] - sum[y * iw + x + ww] - sum[(y + wh) * iw + x] + sum[y * iw + x]
+                if (lit > best) best = lit
+            }
+        }
+        return best * 100f / (ww * wh)
     }
 
     /** The device's small preview (picture 1): the face drawn at SW x SH then shrunk to the old size and packed. */

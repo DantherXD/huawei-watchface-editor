@@ -14,10 +14,17 @@ The two share the same `.hwt` format. **Do not edit `editor/`** unless a task as
 - `editor/`: web editor (`index.html`, `style.css`, `core.js`, `editor.js`, `gallery.js`, tests).
 - `FORMAT.md`: `.hwt` zip and binary format notes. Read before changing format code.
 - `android/app/src/main/java/com/hwface/editor/`
-  - `core/`: pure Kotlin port of `editor/core.js`, no Android imports. `Model.kt` (SCREENS, FONTS,
-    VALUES, Picture), `Proto.kt` (protobuf fields, RLE, RGBA/565, zip, SHA-256, PNG), `Elements.kt`
-    (readElements, makeLayer, addLayer, addWidget, moveTo, removeAt...), `Xml.kt`, `Hwt.kt`.
-  - `domain/`: `PreviewValues.kt`, `Geometry.kt` (bounds, snap, guides), `AddMenu.kt`.
+  - `core/`: pure Kotlin port of `editor/core.js`, no Android imports. `Model.kt` (SCREENS with
+    Huawei limits, FONTS, VALUES, Picture), `Proto.kt` (protobuf fields, RLE, RGBA/565, zip, SHA-256,
+    PNG), `Elements.kt` (readElements, makeLayer, addLayer, addWidget, moveTo, removeAt...), `Xml.kt`,
+    `Hwt.kt`.
+  - `domain/`: `PreviewValues.kt` (official review defaults: 10:08, 18, FRI, 80 %, 7645 steps,
+    97 bpm, 328 kcal, stress 45), `Geometry.kt` (bounds, snap, guides), `AddMenu.kt`, `FaceCheck.kt`
+    (Huawei Theme Studio and review checks: title length and punctuation, layer count, picture memory
+    (w*h*4/1024 KB, per-image and total cache), layer metadata byte model (25/20 KB), file and
+    resource size, overlapping data containers, AOD layer count/time/allowed values/lit ratio/200 px
+    region, brightness pixels R>168 G>168 B>128 A>168 over 50 %, background 150 KB and preview
+    200 KB review limits).
   - `render/`: `Glyphs.kt` (text/hand/ring/bar pictures, `bitmapToPicture`), `FaceRender.kt`
     (`BitmapCache`, `FacePainter`, `pictureToBitmap`).
   - `data/`: `RecentStore.kt` (recent `.hwt` files), `SettingsStore.kt` (SharedPreferences:
@@ -72,9 +79,13 @@ The editor follows the mockup from the design zip (deleted after use; not in the
     only).
   - Add element: segmented categories (Time & date, Health, Battery, Images), Style (Band font /
     Your font), 3-column 104 dp tiles.
-  - Properties: segmented tabs Background / Preview data / Export. Selected layer shows X/Y/W/H,
-    align, duplicate, to front, delete, then per-kind panels. Weekday, Weight and Shadow use the
-    connected segmented control.
+  - Properties: segmented tabs Background / Preview data / Export. Export tab shows "Huawei checks"
+    (Errors and Warnings with details, or "All checks pass"), the blank preview switch and a note.
+    Export and Share run the checks first; Errors open "Huawei checks found problems" with
+    "Export anyway" / "Cancel". Preview JPEGs step down in quality (92 → 84 → 76 → 68 → 60) until
+    each is 200 KB or less. Selected layer shows X/Y/W/H, align, duplicate, to front, delete, then
+    per-kind panels. Weekday, Weight and Shadow use the connected segmented control. Preview data
+    cards: time, date, weekday, battery, heart rate, steps, calories, stress.
 - Number fields (`NumberField`): apply on keyboard Done **and** when the field loses focus. X and Y
   fields are disabled for locked layers. Sheet contents use `imePadding()`.
 - Picture layers (`kind == "image"`): the layout stores no width or height for pictures, so the
@@ -149,6 +160,9 @@ The editor follows the mockup from the design zip (deleted after use; not in the
 - `knowledge.md` is kept in the repo; do not commit it unless a task asks.
 
 ## Known gaps (short)
+- The Huawei checks are a subset of Theme Studio Pro: no video/GIF/animation checks, no expressions,
+  no store-signing check, no weather rendering. Checks run in the editor only; Gallery export does
+  not run them.
 - Picture resize re-samples the picture (quality loss when enlarged). Resize by drag does nothing
   on a shared picture; W/H makes a copy.
 - Graphs, weather/sun values and selectable styles in XML faces are read-only.

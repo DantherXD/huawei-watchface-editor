@@ -24,19 +24,26 @@ data class Screen(
     val xml: Boolean = false,
     val untested: Boolean = false,
     val aod: AodLimit? = null,
+    /** Huawei Theme Studio / review limits for this screen. 0 means no published limit. */
+    val maxFileBytes: Int = 0,
+    val maxPayloadBytes: Int = 0,
+    val maxImageBytes: Int = 0,
+    val maxCacheBytes: Int = 0,
+    val maxMetaBytes: Int = 0,
+    val maxLayers: Int = 0,
 )
 
 val SCREENS: Map<String, Screen> = linkedMapOf(
-    "HWHD01" to Screen("HWHD01", 390, 390, round = true, name = "Watch GT 2 (42 mm)", version = "3.5.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt390", font = 54),
-    "HWHD02" to Screen("HWHD02", 454, 454, round = true, name = "Watch GT 2 (46 mm), GT 2 Pro", version = "2.5.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt454", font = 149),
-    "HWHD06" to Screen("HWHD06", 280, 456, name = "Watch Fit, Watch D", version = "2.1.1", thumb = listOf(157, 255), cover = listOf(589, 960), icon = listOf(239, 390), fonts = "fit", font = 149, aod = AodLimit(10, 7)),
-    "HWHD07" to Screen("HWHD07", 194, 368, name = "Band 6\u201310, Watch Fit mini", version = "2.1.1", thumb = listOf(126, 238), rgb565 = true, cover = listOf(506, 960), icon = listOf(206, 390), fonts = "band", font = 149, aod = AodLimit(20, 2)),
-    "HWHD11" to Screen("HWHD11", 336, 480, name = "Watch Fit 2", version = "2.1.1", thumb = listOf(188, 269), cover = listOf(672, 960), icon = listOf(273, 390), fonts = "fit2", font = 129, aod = AodLimit(20)),
-    "HWHD09" to Screen("HWHD09", 466, 466, round = true, name = "Watch GT 3/4, Watch 3/4", version = "2.1.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt3", font = 149, xml = true, aod = AodLimit(20)),
+    "HWHD01" to Screen("HWHD01", 390, 390, round = true, name = "Watch GT 2 (42 mm)", version = "3.5.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt390", font = 54, maxFileBytes = 4_500_000, maxPayloadBytes = 4_000_000),
+    "HWHD02" to Screen("HWHD02", 454, 454, round = true, name = "Watch GT 2 (46 mm), GT 2 Pro", version = "2.5.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt454", font = 149, maxFileBytes = 4_500_000, maxPayloadBytes = 4_000_000),
+    "HWHD06" to Screen("HWHD06", 280, 456, name = "Watch Fit, Watch D", version = "2.1.1", thumb = listOf(157, 255), cover = listOf(589, 960), icon = listOf(239, 390), fonts = "fit", font = 149, aod = AodLimit(10, 7), maxFileBytes = 2_000_000, maxPayloadBytes = 1_500_000),
+    "HWHD07" to Screen("HWHD07", 194, 368, name = "Band 6\u201310, Watch Fit mini", version = "2.1.1", thumb = listOf(126, 238), rgb565 = true, cover = listOf(506, 960), icon = listOf(206, 390), fonts = "band", font = 149, aod = AodLimit(20, 2), maxFileBytes = 800_000, maxPayloadBytes = 790_000, maxLayers = 25),
+    "HWHD11" to Screen("HWHD11", 336, 480, name = "Watch Fit 2", version = "2.1.1", thumb = listOf(188, 269), cover = listOf(672, 960), icon = listOf(273, 390), fonts = "fit2", font = 129, aod = AodLimit(20), maxFileBytes = 2_000_000, maxPayloadBytes = 1_500_000),
+    "HWHD09" to Screen("HWHD09", 466, 466, round = true, name = "Watch GT 3/4, Watch 3/4", version = "2.1.1", thumb = listOf(250, 250), cover = listOf(960, 960), icon = listOf(390, 390), fonts = "gt3", font = 149, xml = true, aod = AodLimit(20), maxFileBytes = 10_000_000, maxPayloadBytes = 9_500_000, maxImageBytes = 768_000, maxCacheBytes = 4_194_304, maxMetaBytes = 25_600),
     "HWHD10" to Screen("HWHD10", 320, 360, name = "Kids watch", xml = true),
     "HWHD12" to Screen("HWHD12", 240, 240, name = "Kids watch (small)", xml = true),
-    "HWHD13" to Screen("HWHD13", 408, 480, name = "Watch Fit 3\u20135", untested = true, aod = AodLimit(20)),
-    "HWHD14" to Screen("HWHD14", 286, 482, name = "Band 11", untested = true, aod = AodLimit(20)),
+    "HWHD13" to Screen("HWHD13", 408, 480, name = "Watch Fit 3\u20135", untested = true, aod = AodLimit(20), maxFileBytes = 10_000_000, maxPayloadBytes = 9_500_000, maxImageBytes = 768_000, maxCacheBytes = 4_194_304, maxMetaBytes = 25_600),
+    "HWHD14" to Screen("HWHD14", 286, 482, name = "Band 11", untested = true, aod = AodLimit(20), maxFileBytes = 2_000_000, maxPayloadBytes = 1_500_000, maxImageBytes = 552_960, maxCacheBytes = 1_536_000, maxMetaBytes = 20_480),
 )
 
 data class FontInfo(val size: Int, val family: String)
