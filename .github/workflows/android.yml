@@ -96,7 +96,20 @@ jobs:
           KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleRelease --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/release.log"
+      - name: Report release build failure
+        if: failure()
+        run: |
+          for f in app/build/reports/lint-results-release-fatal.txt app/build/reports/lint-results-release.txt; do
+            if [ -f "$f" ]; then
+              head -80 "$f" | while IFS= read -r line; do echo "::error title=Lint::${line:0:800}"; done
+            fi
+          done
+          if [ -f "$RUNNER_TEMP/release.log" ]; then
+            grep -E "^e: |error: |FAILURE:|What went wrong|Execution failed|Lint found|> Task .* FAILED|Could not" "$RUNNER_TEMP/release.log" | head -40 | while IFS= read -r line; do echo "::error title=Gradle::${line:0:800}"; done
+          fi
       - name: Check the APK is signed
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
